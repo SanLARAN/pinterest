@@ -20,10 +20,10 @@
   !define MUI_FINISHPAGE_RUN_TEXT "$(hushFinishRun)"
 !endif
 
-LangString hushWelcomeTitle 1049 "ТИШЕ — эхолокационный хоррор"
-LangString hushWelcomeTitle 1033 "HUSH — an echolocation horror"
-LangString hushWelcomeText 1049 "Мастер поставит игру и её лаунчер. Дальше можно выбрать, для кого её ставить и в какую папку.$\r$\n$\r$\nПотом лаунчер сам держит игру свежей: новые версии скачиваются в фоне, переустанавливать ничего не придётся.$\r$\n$\r$\nИграй в наушниках. Звук — твои глаза."
-LangString hushWelcomeText 1033 "This wizard installs the game and its launcher. Next you can choose who it is for and which folder it goes to.$\r$\n$\r$\nAfter that the launcher keeps the game current by itself: new versions download in the background, nothing to reinstall.$\r$\n$\r$\nPlay with headphones. Sound is your eyes."
+LangString hushWelcomeTitle 1049 "Archon · HUSH"
+LangString hushWelcomeTitle 1033 "Archon · HUSH"
+LangString hushWelcomeText 1049 "Мастер установит лаунчер Archon и игру HUSH. Дальше можно выбрать, для кого её ставить и в какую папку.$\r$\n$\r$\nПотом лаунчер сам держит игру свежей: новые версии скачиваются в фоне, переустанавливать ничего не придётся.$\r$\n$\r$\nИграй в наушниках. Звук — твои глаза."
+LangString hushWelcomeText 1033 "This wizard installs Archon and HUSH. Next you can choose who it is for and which folder it goes to.$\r$\n$\r$\nAfter that the launcher keeps the game current by itself: new versions download in the background, nothing to reinstall.$\r$\n$\r$\nPlay with headphones. Sound is your eyes."
 LangString hushOptTitle 1049 "Ярлыки"
 LangString hushOptTitle 1033 "Shortcuts"
 LangString hushOptSub 1049 "Откуда запускать игру."
@@ -34,12 +34,12 @@ LangString hushOptMenu 1049 "Ярлык в меню «Пуск» появитс�
 LangString hushOptMenu 1033 "The Start menu shortcut is always created. Updates leave shortcuts alone: delete the desktop one and it stays gone."
 LangString hushFinishTitle 1049 "Готово"
 LangString hushFinishTitle 1033 "Done"
-LangString hushFinishText 1049 "ТИШЕ установлена. Лаунчер откроется с кнопкой «Играть», новостями и настройками.$\r$\n$\r$\nПри первом запуске игра спросит разрешение на микрофон: им ты зовёшь эхо."
-LangString hushFinishText 1033 "HUSH is installed. The launcher opens with PLAY, the news and the settings.$\r$\n$\r$\nOn first run the game asks for the microphone: it is how you call the echo."
-LangString hushFinishRun 1049 "Запустить ТИШЕ"
-LangString hushFinishRun 1033 "Start HUSH"
-LangString hushUnData 1049 "Удалить и сохранения, настройки, скачанные версии игры?$\r$\n$\r$\n«Нет» — оставить их: если поставить игру снова, всё будет на месте."
-LangString hushUnData 1033 "Also delete the saves, settings and downloaded game versions?$\r$\n$\r$\nNo keeps them: install the game again and everything is where you left it."
+LangString hushFinishText 1049 "Archon и HUSH установлены. Лаунчер откроется с кнопкой «Играть», новостями и настройками.$\r$\n$\r$\nПри первом запуске игра спросит разрешение на микрофон: им ты зовёшь эхо."
+LangString hushFinishText 1033 "Archon and HUSH are installed. The launcher opens with PLAY, the news and the settings.$\r$\n$\r$\nOn first run the game asks for the microphone: it is how you call the echo."
+LangString hushFinishRun 1049 "Запустить Archon"
+LangString hushFinishRun 1033 "Start Archon"
+LangString hushUnData 1049 "Удалить сохранения, настройки, загруженные версии HUSH, список игр и локальный профиль Archon?$\r$\n$\r$\n«Нет» — оставить их: если поставить игру снова, всё будет на месте."
+LangString hushUnData 1033 "Also delete saves, settings, HUSH downloads, the game list and the local Archon profile?$\r$\n$\r$\nNo keeps them: install the game again and everything is where you left it."
 
 !ifndef BUILD_UNINSTALLER
   Var hushDesk    ; the checkbox's state: 1 — keep the desktop shortcut

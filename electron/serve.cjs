@@ -53,6 +53,7 @@ const MIME = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.map': 'application/json; charset=utf-8',
@@ -124,4 +125,13 @@ function serveBuild(request, dist, readFile) {
   return new Response(body, { status: 200, headers });
 }
 
-module.exports = { resolveRequest, allowsPermission, isOwnOrigin, mimeType, parseRange, serveBuild, PERMISSIONS };
+function isLauncherPage(url, devUrl = '') {
+  try {
+    const u = new URL(url);
+    u.search = '';
+    u.hash = '';
+    return u.href === (devUrl ? devUrl.replace(/\/$/, '') + '/launcher.html' : 'hush://app/launcher.html');
+  } catch { return false; }
+}
+
+module.exports = { resolveRequest, allowsPermission, isOwnOrigin, isLauncherPage, mimeType, parseRange, serveBuild, PERMISSIONS };

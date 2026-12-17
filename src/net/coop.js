@@ -178,7 +178,7 @@ export class Coop {
 
   // ---------------- handshake ----------------
   _hello() {
-    return { v: PROTOCOL, hunt: 1, name: myName(), host: this.isHost, mic: this.mic.state === 'on', fit: myFit(), cleared: forestCleared(), uid: this.uid };
+    return { v: PROTOCOL, hunt: 2, name: myName(), host: this.isHost, mic: this.mic.state === 'on', fit: myFit(), cleared: forestCleared(), uid: this.uid };
   }
 
   _onPeerJoin(pid) {
@@ -258,7 +258,7 @@ export class Coop {
     }
     r.name = cleanName(d.name);
     r.host = !!d.host;
-    r.hunt = d.hunt === 1;
+    r.hunt = d.hunt === 2;
     r.mic = !!d.mic;
     r.fit = cleanFit(d.fit); // what they wear (an older client sends nothing: the standard kit)
     r.cleared = d.cleared === true; // (3.0s) has won a shift on the forestry

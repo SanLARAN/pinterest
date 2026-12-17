@@ -106,6 +106,7 @@ function cleanManifest(raw) {
   };
   return {
     version: raw.version,
+    ...(raw.archon === 1 ? { archon: 1 } : {}),
     game: String(raw.game || '').slice(0, 16),
     pak: game,
     shell,

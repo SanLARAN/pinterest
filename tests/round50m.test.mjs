@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Hunt,isBeast } from '../src/game/hunt.js';
+import { Hunt,isBeast,HUNT } from '../src/game/hunt.js';
 import { cleanLobbyRules } from '../src/net/lobbyRules.js';
 import { Coop } from '../src/net/coop.js';
 import { buildSurvivor } from '../src/game/survivor.js';
@@ -84,18 +84,19 @@ test('an interrupted repair resets, a started generator is protected, then can b
   run(.5);assert.equal(human.work,0);
   run(4.1,human,{use:true});assert.ok(g.on);
   Object.assign(monster,{x:g.x,z:-1});
-  run(5,monster,{use:true});assert.ok(g.on&&!monster.work);
-  run(20);run(4.1,monster,{use:true});assert.ok(!g.on&&monster.jam>20);
+  run(HUNT.protect-.3,monster,{use:true});assert.ok(g.on&&!monster.work);
+  run(.3);run(4.1,monster,{use:true});assert.ok(!g.on&&monster.jam>HUNT.jam-.2);
   assert.equal(monster.points,2);
   g.on=true;g.lock=0;
   run(6,monster,{use:true});assert.ok(g.on&&!monster.work);
 });
 
-test('form rotation costs time, changing form never refreshes an active ability',()=>{
+test('form rotation costs time while the previous form’s own ability keeps cooling down',()=>{
   const {run,human,monster}=setup();
   monster.x=human.x+10;monster.z=human.z;
   run(.05,monster,{keys:1});assert.equal(human.marked,6);
-  run(.05,monster,{keys:4});assert.equal(monster.form,1);assert.ok(monster.stun&&monster.skill>14);
+  run(.05,monster,{keys:4});assert.equal(monster.form,1);assert.equal(monster.morph,1.65);
+  assert.ok(monster.skills[0]>14);assert.equal(monster.skill,0);
   run(2,monster,{keys:4});assert.equal(monster.form,1);
   run(13.5);
   const before=monster.z;
@@ -106,15 +107,17 @@ test('form rotation costs time, changing form never refreshes an active ability'
   run(8);run(.05,monster,{keys:4});assert.equal(monster.form,0);
 });
 
-test('cover stops claws and a defensive pulse, two hits cost one life and grant a safe respawn',()=>{
+test('cover stops claws and the looted flash, two hits cost one life and grant a safe respawn',()=>{
   const {run,human,monster,sim,s}=setup();
+  run(.05,human,{use:true});assert.equal(human.item,'flash');
   run(5.1);
   Object.assign(monster,{x:human.x,z:human.z+1.6});
   const id=sim.world.col.add(-8,.8,8,.8,.15);
   run(.05,monster,{keys:2});assert.equal(human.hp,2);
   run(.05,human,{keys:1});assert.equal(monster.stun,0);
   sim.world.col.remove(id);
-  run(15);
+  run(HUNT.respawn);
+  run(.05,human,{use:true});assert.equal(human.item,'flash');
   run(.05,human,{keys:1});assert.ok(monster.stun>1);
   run(.2,monster,{keys:2});assert.equal(human.hp,2);
   run(2);run(.05,monster,{keys:2});assert.equal(human.hp,1);

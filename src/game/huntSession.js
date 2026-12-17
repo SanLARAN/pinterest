@@ -1,4 +1,7 @@
-import { Hunt, FORMS } from './hunt.js';
+import { HuntMorph } from './huntMorph.js';
+import { Supplies, floorAt } from './huntSupplies.js';
+import { HuntPowers } from '../ui/huntPowers.js';
+import { Hunt, FORMS, HUNT } from './hunt.js';
 import { Talons } from './talons.js';
 import { createMonster } from './monsters.js';
 import { shared } from '../render/sonar.js';
@@ -21,7 +24,9 @@ export class HuntSession {
     this.state=match.state;
     this.id=coop.selfId;
     this.beast=this.self.monster;
-    this.hands=this.beast?new Talons(game):null;
+    this.morph=new HuntMorph(game);
+    this.hands=this.beast?new Talons(game,this.morph):null;
+    this.supplies=new Supplies(game,this.state.loot);
     this.seq=this.sendT=this.keys=this.walk=0;
     this.rigs=new Map();
     this.last=new Map();
@@ -29,6 +34,7 @@ export class HuntSession {
     this.root.id='huntHud';
     this.root.innerHTML='<header><b></b><time></time><span></span></header><nav></nav><aside><strong></strong><div></div></aside><footer><div></div><progress max="1"></progress></footer>';
     $('hud').append(this.root);
+    this.powers=new HuntPowers(this.root.querySelector('aside div'),this.beast,game.input.touch);
     document.body.classList.add('hunting');
     document.body.classList.toggle('beast',this.beast);
     $('tItem').textContent=t('huntBite');
@@ -62,12 +68,14 @@ export class HuntSession {
     if(active) {
       p.yaw=wrap(p.yaw-raw.look.dx-inp.turn*dt*2.3);
       p.pitch=Math.max(-1.3,Math.min(1.3,p.pitch-raw.look.dy));
-      for(const e of raw.events)this.keys|=e==='pingDown'?1:e==='primary'?2:e==='secondary'?4:0;
+      for(const e of raw.events)this.keys|=e==='pingDown'?1:e==='primary'?2:e==='secondary'?4:e==='useDown'?8:0;
     } else this.keys=0;
-    const flush=this.sendT<=0||this.keys;
+    const use=active&&inp.useHeld;
+    const flush=this.sendT<=0||this.keys||use!==this.use;
+    this.use=use;
     if(c.isHost||flush){
       const intent={seq:++this.seq,seed:this.seed,x:active?inp.move.x:0,z:active?inp.move.y:0,
-        yaw:p.yaw,pitch:p.pitch,keys:this.keys,use:active&&inp.useHeld,quiet:inp.crouch};
+        yaw:p.yaw,pitch:p.pitch,keys:this.keys,use,quiet:inp.crouch};
       if(c.isHost)this.sim.order(this.id,intent);
       else c.toHost('huntInput',intent);
       this.keys=0;
@@ -93,19 +101,20 @@ export class HuntSession {
   }
 
   floor(a){
-    const w=this.g.world;
-    return Math.max(w.terrain.height(a.x,a.z),w.walkHeight?.(a.x,a.z)??-Infinity,w.water?.level??-Infinity);
+    return floorAt(this.g.world,a);
   }
 
   setPose(dt){
+    this.morph.update();
     const g=this.g,p=g.player,me=this.self;
     const blend=this.net.isHost||gap(p,me)>2?1:1-Math.exp(-22*dt);
     p.x+=(me.x-p.x)*blend;
     p.z+=(me.z-p.z)*blend;
     p.y=this.floor(p);
+    this.supplies.update(this.state.loot,p);
     p.speed=me.speed;
     const h=this.beast?[2.08,.82,1.93][me.form]:1.62;
-    p.eyeCur+=(h-p.eyeCur)*(1-Math.exp(-6*dt));
+    p.eyeCur+=(this.morph.eye(me,h)-p.eyeCur)*(1-Math.exp(-10*dt));
     const old=this.walk;
     this.walk+=dt*me.speed*.55;
     p.bobY=.027*Math.sin(this.walk*6.28)*Math.min(1,me.speed);
@@ -114,18 +123,30 @@ export class HuntSession {
     for(const a of this.state.actors){
       const last=this.last.get(a.id),y=this.floor(a);
       if(last){
-        if(a.cast!==last.cast||a.form!==last.form){
+        const changed=a.monster && a.form!==last.form;
+        if(changed)this.morph.change(a,last.form,y,a===me?this.hands:null,this.rigs.get(a.id)?.rig);
+        if(a===me&&a.item&&!last.item)g.audio.glowPick();
+        if(a.cast!==last.cast||changed){
           g.pulses.emit(a.x,y+1,a.z,g.time,{radius:a.monster?22:14,strength:1.55,decay:.64,
             color:a.monster?[1,.19,.09]:[.6,.88,1],kind:a.monster?'monster':'player'});
-          if(a.monster)g.audio.howlerHowl(a.x,y+1,a.z,a.form===2?.8:.36);
-          else g.audio.sonarSweep(.75,true);
+          if(!changed){
+            if(a.monster){
+              if(a.form===2)g.audio.howlerHowl(a.x,y+1,a.z,.8);
+              else if(a.form===1)g.audio.howlerBark(a.x,y+1,a.z);
+              else g.audio.howlerInhale(a.x,y+1,a.z);
+            }else if(a.used==='flash')g.audio.glowCrack(a.x,y+1,a.z,a===me);
+            else if(a===me){
+              if(a.used==='stim')g.audio.breathHeavy();
+              else g.audio.sonarSweep(.75,true);
+            }
+          }
         }
         if(a.strike!==last.strike)g.audio.howlerBark(a.x,y+1,a.z);
         if(a===me&&(a.hp<last.hp||a.stun>last.stun)){
           g.fx.trauma=.79;g.fx.red=.66;g.fx.glitch=.43;g.audio.sting(.64);
         }
       }
-      this.last.set(a.id,{cast:a.cast,form:a.form,hp:a.hp,strike:a.strike,stun:a.stun});
+      this.last.set(a.id,{cast:a.cast,form:a.form,item:a.item,hp:a.hp,strike:a.strike,stun:a.stun});
       if(a===me)continue;
       const r=g.remotes.get(a.id);
       if(!r)continue;
@@ -151,6 +172,7 @@ export class HuntSession {
         Object.assign(m,{x:a.x,y,z:a.z,yaw:a.yaw+Math.PI,speedCur:a.speed,state:'hunt'});
         m.phase+=dt*(2+3.6*a.speed);
         m.animate(dt,g.time);m.syncRig();
+        if(this.morph.pose(a,m.rig))continue;
         if(!m.lampGhost)m.lampGhost=g.ghosts.spawn(m.rig,g.time,{sticky:true,full:.67,color:m.ghostColor,strength:1.15,jitter:.16});
         else g.ghosts.refresh(m.lampGhost,m.rig);
       } else {
@@ -188,21 +210,27 @@ export class HuntSession {
     set('header span',t('huntLives')+'  '+s.lives);
     set('strong',m?t('huntForm'+a.form):t('huntHuman')+'  '+(a.hp===2?'◆ ◆':'◆ ◇'));
     const touch=this.g.input.touch;
-    set('aside div',(touch?'':'[SPACE] ')+t(m?'huntSkill'+a.form:'huntShield')+cd(a.skill)
-      +(m?'   '+(touch?'':'['+t('huntL')+'] ')+t('huntBite')+cd(a.bite)+'   '+(touch?'':'['+t('huntR')+'] ')+t('huntShift')+cd(a.shift):''));
+    this.powers.update(a);
+    const loot=s.loot[a.near];
     const gen=s.gens[a.at];
     const act=gen&&gen.on===m;
     const lock=act?Math.max(gen.lock,m?a.jam:0):0;
-    set('footer div',a.out?t('huntReturn')+cd(a.out):a.stun?t('huntStun')+cd(a.stun):act?
+    set('footer div',a.out?t('huntReturn')+cd(a.out):a.stun?t('huntStun')+cd(a.stun):
+      a.morph?t('huntMorphing')+' · '+t('huntForm'+a.form):
+      loot?(touch?'':'[E] ')+t('huntTake')+' · '+t('hunt_'+loot.kind):act?
       lock?t('huntLock')+cd(lock):(touch?'':'[E] ')+t(m?'huntBreak':'huntFix'):
-      s.hold?t('huntHold')+cd(s.need-s.hold):a.marked?t('huntSeen')+cd(a.marked):a.slow?t('huntSlow')+cd(a.slow):
+      s.hold?t('huntHold')+cd(s.need-s.hold):!m&&a.rush?t('huntOverdrive')+cd(a.rush):a.marked?t('huntSeen')+cd(a.marked):a.slow?t('huntSlow')+cd(a.slow):
       a.guard?t('huntGuard')+cd(a.guard):t(m?'huntDeny':'huntGoal'));
     const bar=this.root.querySelector('progress');
-    bar.value=a.work||s.hold/s.need;
+    bar.value=a.morph?1-a.morph/HUNT.morph:a.work||s.hold/s.need;
     bar.hidden=!bar.value;
     const marks=s.gens.map((g,i)=>[g,'G'+(i+1),g.on?'on':'']);
     for(const b of s.actors)if(b!==a&&!b.out&&(b.monster===m||b.marked))
       marks.push([b,b.monster===m?'◆':'✛',b.monster===m?'ally':'foe']);
+    if(!m&&!a.item){
+      const near=s.loot.filter(q=>!q.cd&&gap(q,p)<38).sort((a,b)=>gap(a,p)-gap(b,p));
+      for(const q of near.slice(0,2))marks.push([q,'✚','cache '+q.kind]);
+    }
     const nav=this.root.querySelector('nav');
     while(nav.children.length>marks.length)nav.lastChild.remove();
     const rows=[];
@@ -249,7 +277,10 @@ export class HuntSession {
 
   dispose(){
     this.root.remove();
+    this.morph.dispose();
+    this.supplies.dispose();
     this.hands?.dispose();
+    document.body.classList.remove('empty-hands');
     document.body.classList.remove('hunting','beast');
     for(const m of this.rigs.values())m.dispose();
     for(const g of this.g.objectives.gens)if(g.hum){g.hum.stop();g.hum=null;}

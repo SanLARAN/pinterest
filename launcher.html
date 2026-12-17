@@ -1,61 +1,122 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#000000" />
-    <title>ТИШЕ / HUSH</title>
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  </head>
-  <body>
-    <canvas id="lnSonar" aria-hidden="true"></canvas>
-    <header class="ln-bar">
-      <span class="ln-brand">ТИШЕ / HUSH</span>
-      <span class="ln-win">
-        <button type="button" data-win="min" class="ln-wbtn"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5h8" /></svg></button>
-        <button type="button" data-win="close" class="ln-wbtn ln-close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button>
-      </span>
-    </header>
-    <main class="ln-main">
-      <!-- (3.1k) the left half is one job: get into the game. Everything else lives in the tabs on the right. -->
-      <section class="ln-left">
-        <h1 class="ln-title">ТИШЕ</h1>
-        <p class="ln-tag" data-t="lnTag"></p>
-        <div class="ln-browser" hidden>
-          <p data-t="lnBrowser"></p>
-          <a href="./" data-t="lnBrowserLink"></a>
+ <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e12">
+  <meta name="archon" content="1">
+  <title>Archon</title>
+  <link rel="icon" href="./archon/archon.svg" type="image/svg+xml">
+ </head>
+ <body>
+  <div id="boot" role="status"><img alt="" src="./archon/archon.svg"><strong>Archon</strong></div>
+  <video id="forest" muted playsinline loop preload="none" poster="./archon/banner.webp" src="./archon/forest.mp4" aria-hidden="true"></video>
+  <header class="bar">
+    <strong class="brand"><img src="./archon/archon.svg" alt="">Archon</strong>
+    <button id="pause" data-label="lnStill"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M8 5V19M16 5V19"/></svg></button>
+    <div class="win">
+      <button data-win="min" data-label="lnMin"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M5 12H19"/></svg></button>
+      <button data-win="max" data-label="lnMax"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M5 5H19V19H5Z"/></svg></button>
+      <button data-win="close" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button>
+    </div>
+  </header>
+  <aside class="dock glass" aria-label="Archon">
+    <button id="store" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3ZM8 10V7a4 4 0 0 1 8 0v3"/></svg><span data-t="lnStore"></span></button>
+    <button id="library" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z"/></svg><span data-t="lnLibrary"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 16 12 9 19"/></svg></button>
+    <div class="rail">
+      <button id="hush" aria-current="true"><img src="./archon/morph.webp" alt="">HUSH</button>
+      <div id="railGames"></div>
+    </div>
+    <button id="quickAdd" data-label="lnAddGame" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19M12 5V19"/></svg><span data-t="lnAdd"></span></button>
+  </aside>
+  <aside class="social glass" aria-label="Logify">
+    <button id="account" hidden aria-haspopup="dialog"><span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M20 21V19A6 6 0 0 0 14 13H10A6 6 0 0 0 4 19V21M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7Z"/></svg></span><span class="userLines"><strong id="userTitle"></strong><small id="accountName"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 16 12 9 19"/></svg></button>
+    <div class="friendsLabel"><strong data-t="lnFriends"></strong><button id="refreshFriends" data-label="lnReload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3V10H14M20 9A8.6 8.6 0 1 0 20 16"/></svg></button></div>
+    <div id="friendRows"></div>
+    <p id="friendsHint" role="status"></p>
+    <button id="inbox" hidden></button>
+    <button id="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 9H22M19 6V12M17 21A8 7 0 0 0 1 21M13 6A4 4 0 1 1 5 6A4 4 0 1 1 13 6Z"/></svg><span data-t="lnOpenFriends"></span></button>
+  </aside>
+  <main>
+    <section class="feature">
+      <div class="hero">
+        <h1 aria-label="HUSH · BIO HAZARD"><video id="sign" muted playsinline loop preload="none" poster="./archon/bio.webp" src="./archon/bio.mp4" aria-hidden="true"></video></h1>
+        <div class="actions">
+          <button id="lnPlay" class="hush-lamp"><canvas width="700" height="200" aria-hidden="true"></canvas><span class="ln-play-fill"></span><span class="lamp-text" id="lnPlayText"></span></button>
+          <button id="settings" data-label="lnTabSettings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M10 2h4l.7 2.8 2 .98 2.9-.76 2 3.55-2 2.17v2.55l2 2.15-2 3.55-2.9-.76-2 .98L14 22h-4l-.7-2.8-2-.98-2.9.76-2-3.55 2-2.15v-2.55l-2-2.17 2-3.55 2.9.76 2-.98ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/></svg></button>
         </div>
-        <div class="ln-go">
-          <button type="button" id="lnPlay" class="ln-play"><span class="ln-play-fill" aria-hidden="true"></span><span class="ln-play-text" id="lnPlayText"></span></button>
-          <div class="ln-status" role="status" aria-live="polite">
-            <i class="ln-dot" aria-hidden="true"></i>
-            <p id="lnLine"></p>
-          </div>
-          <div class="ln-status-acts">
-            <button type="button" id="lnRetry" class="ln-link" hidden data-t="lnRetry"></button>
-            <button type="button" id="lnCheck" class="ln-link" hidden data-t="lnCheck"></button>
-            <button type="button" id="lnPlayNow" class="ln-link" hidden data-t="lnPlayNow"></button>
-          </div>
+        <div class="status" role="status"><i class="ln-dot"></i><b id="edition"></b><span id="lnLine"></span>
+          <button id="lnRetry" class="ln-link" hidden data-t="lnRetry"></button>
+          <button id="lnCheck" class="ln-link" data-label="lnCheck" hidden><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M21 3V10H14M20 9A8.6 8.6 0 1 0 20 16"/></svg></button>
+          <button id="lnPlayNow" class="ln-link" hidden data-t="lnPlayNow"></button>
         </div>
-        <div class="ln-shell" hidden>
+      </div>
+      <div class="ln-shell" hidden>
           <p id="lnShellLine"></p>
           <button type="button" id="lnShellApply" class="ln-btn amber" hidden data-t="lnShellApply"></button>
         </div>
-        <p class="ln-ver" id="lnVer"></p>
-      </section>
-
-      <aside class="ln-side">
-        <nav class="ln-tabs" role="tablist">
+    </section>
+    <section class="updates" id="patches">
+      <div class="heading"><h2 data-t="lnUpdates"></h2><div class="jump"><label for="jump" data-t="lnGoVersion"></label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 12 15 18 9"/></svg><select id="jump"></select></div></div>
+      <div id="cards"></div>
+    </section>
+  </main>
+  <dialog id="market" aria-labelledby="marketTitle">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button><h2 data-t="lnStore" id="marketTitle"></h2>
+    <nav class="categories">
+      <button aria-pressed="true" data-group="titles" data-t="lnGames"></button>
+      <button aria-pressed="false" data-group="apps" data-t="lnMore"></button>
+    </nav>
+    <section id="titles">
+      <div class="gameArt"><img src="./archon/bio.webp" alt="HUSH · BIO HAZARD"></div>
+      <div class="appRow"><div><strong>HUSH</strong><small data-t="lnGenre"></small></div>
+      <button class="hush-lamp" id="storePlay"><canvas width="700" height="200" aria-hidden="true"></canvas><span class="lamp-text" data-t="lnPlay"></span></button></div>
+    </section>
+    <section id="apps" hidden>
+      <div class="appRow"><img src="./archon/webify.ico" alt="">
+        <div><strong>Webify</strong><small data-t="lnWebify"></small></div>
+        <button class="get" data-product="webify" data-t="lnGet"></button>
+      </div>
+      <div class="appRow"><img src="./archon/justify.png" alt="">
+        <div><strong>Justify</strong><small data-t="lnJustify"></small></div>
+        <button class="get" data-product="justify" data-t="lnGet"></button>
+      </div>
+      <p data-t="lnManual"></p>
+      <button id="linkApp" class="ln-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19M12 5V19"/></svg><span data-t="lnLocalApp"></span></button>
+    </section>
+    <p id="storeNote" role="status"></p>
+  </dialog>
+  <dialog id="friendSheet" aria-labelledby="friendTitle">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button><h2 id="friendTitle"></h2><p id="friendMeta"></p>
+    <button class="ln-btn" data-t="lnOpenFriends" id="showRoster"></button>
+  </dialog>
+  <dialog id="panel" aria-labelledby="lnTabNews">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button>
+    <nav class="ln-tabs" role="tablist">
           <button type="button" role="tab" id="lnTabNews" aria-controls="lnPaneNews" aria-selected="true" data-t="lnTabNews"></button>
           <button type="button" role="tab" id="lnTabSettings" aria-controls="lnPaneSettings" aria-selected="false" tabindex="-1" data-t="lnTabSettings"></button>
         </nav>
-
         <section class="ln-pane" id="lnPaneNews" role="tabpanel" aria-labelledby="lnTabNews">
           <div id="lnNewsList"></div>
         </section>
-
         <section class="ln-pane ln-settings" id="lnPaneSettings" role="tabpanel" aria-labelledby="lnTabSettings" hidden>
           <h2 data-t="lnSecLaunch"></h2>
+          <label class="ln-switch">
+            <input type="checkbox" role="switch" id="motion">
+            <span class="ln-sw"></span>
+            <span class="ln-sw-text"><b data-t="lnMotion"></b><small id="motionHint" data-t="lnMotionHint"></small></span>
+          </label>
+          <div id="nativePrefs">
+          <label class="ln-switch">
+            <input type="checkbox" role="switch" id="autoCheck">
+            <span class="ln-sw"></span>
+            <span class="ln-sw-text"><b data-t="lnAutoCheck"></b><small data-t="lnUpdateHint"></small></span>
+          </label>
+          <label class="ln-switch"><b data-t="lnGameSize"></b>
+            <select id="gameSize"><option value="auto" data-t="lnDefault"></option>
+              <option value="1280x720">1280 × 720</option><option value="1600x900">1600 × 900</option><option value="1920x1080">1920 × 1080</option>
+            </select>
+          </label>
           <label class="ln-switch">
             <input type="checkbox" role="switch" id="lnAuto" />
             <span class="ln-sw" aria-hidden="true"></span>
@@ -71,15 +132,14 @@
             <span class="ln-sw" aria-hidden="true"></span>
             <span class="ln-sw-text"><b data-t="lnBack"></b><small data-t="lnBackHint"></small></span>
           </label>
-
+          </div>
           <h2 data-t="lnSecLang"></h2>
           <div class="ln-seg" role="radiogroup" aria-labelledby="lnLangLabel">
             <span id="lnLangLabel" hidden data-t="lnSecLang"></span>
             <button type="button" role="radio" data-lang="ru">Русский</button>
             <button type="button" role="radio" data-lang="en">English</button>
           </div>
-
-          <h2 data-t="lnSecFiles"></h2>
+          <div id="files"><h2 data-t="lnSecFiles"></h2>
           <div class="ln-path" data-needs="info">
             <span data-t="lnInstallDir"></span>
             <code id="lnInstallDir"></code>
@@ -96,7 +156,6 @@
           </div>
           <p class="ln-note" id="lnFilesNote" role="status" aria-live="polite"></p>
           <p class="ln-note" id="lnOldShell" hidden data-t="lnOldShell"></p>
-
           <h2 data-t="lnSecAbout"></h2>
           <p class="ln-about" id="lnAbout"></p>
           <nav class="ln-links">
@@ -104,11 +163,8 @@
             <button type="button" class="ln-link" data-open="issues" data-t="lnBug"></button>
             <button type="button" class="ln-link" data-open="privacy" data-needs="info" data-t="lnPrivacy"></button>
           </nav>
+          <p id="lnVer"></p></div>
         </section>
-      </aside>
-    </main>
-
-    <!-- the one question the launcher asks: before it hands over to the uninstaller -->
     <div class="ln-dialog" id="lnConfirm" hidden>
       <div class="ln-dialog-card" role="alertdialog" aria-modal="true" aria-labelledby="lnConfirmTitle" aria-describedby="lnConfirmText">
         <h2 id="lnConfirmTitle" data-t="lnUninstallTitle"></h2>
@@ -119,6 +175,21 @@
         </div>
       </div>
     </div>
-    <script type="module" src="/src/launcher/launcher.js"></script>
-  </body>
+  </dialog>
+  <dialog id="shelf" aria-labelledby="shelfTitle">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button><h2 data-t="lnLibrary" id="shelfTitle"></h2>
+    <button id="home"><img src="./archon/banner.webp" alt="">HUSH<span class="active" data-t="lnHere"></span></button>
+    <div id="games"></div>
+    <button id="addGame" class="ln-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M5 12H19M12 5V19"/></svg><span data-t="lnAddGame"></span></button>
+    <p id="libraryNote" role="status"></p>
+  </dialog>
+  <dialog id="auth" aria-labelledby="authTitle">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button><h2 id="authTitle">Logify</h2>
+    <p id="signInName"></p>
+    <strong id="code" hidden></strong>
+    <p id="authNote" role="status"></p>
+    <button class="ln-btn" id="authAction"></button>
+  </dialog>
+  <script type="module" src="/src/launcher/launcher.js"></script>
+ </body>
 </html>

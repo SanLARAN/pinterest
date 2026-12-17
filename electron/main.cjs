@@ -13,7 +13,7 @@
 // it changed. See updater.cjs, content.cjs and docs/DESKTOP.md.
 //
 // Run it: `npm run desktop` (builds first) · Package it: `npm run desktop:win` / the Desktop workflow.
-const { app, BrowserWindow, Menu, session, protocol, shell, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, session, protocol, shell, dialog, ipcMain, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -26,12 +26,24 @@ const net = require('./net.cjs');
 // (3.1a) Google sign-in in the player's own browser, back through a one-shot loopback server
 const oauth = require('./oauth.cjs');
 // the part that decides *what* may be read and *who* may speak: pure, and tested in tests/round21x.test.mjs
-const { allowsPermission, isOwnOrigin, serveBuild } = require('./serve.cjs');
+const { createLogify } = require('./logify.cjs');
+const { createLibrary } = require('./library.cjs');
+const { allowsPermission, isOwnOrigin, isLauncherPage, serveBuild } = require('./serve.cjs');
 
 const SCHEME = 'hush';
 const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
-const DEV_URL = process.env.HUSH_DEV_URL || ''; // e.g. HUSH_DEV_URL=http://localhost:5173 for hot reload
+const DEV_URL = app.isPackaged ? '' : (process.env.HUSH_DEV_URL || '').replace(/\/$/, ''); // e.g. HUSH_DEV_URL=http://localhost:5173 for hot reload
+const LAUNCHER_ICON = path.join(__dirname, 'assets', 'archon.png');
+// Select the isolated user data path before Electron takes its instance lock.
+const dataOverride = app.commandLine.getSwitchValue('user-data-dir');
+// The new Windows product name must not create a fresh partition: HUSH saves,
+// sign-in, permissions, downloaded content and old preferences live together.
+const profile = dataOverride && path.isAbsolute(dataOverride)
+  ? dataOverride : path.join(app.getPath('appData'), 'HUSH');
+fs.mkdirSync(profile, { recursive: true });
+app.setPath('userData', profile);
+app.setPath('sessionData', profile);
 const ICON = path.join(__dirname, 'assets', 'icon.png');
 const SITE = 'https://sanlaran.github.io/pinterest/';
 const ISSUES = 'https://github.com/SanLARAN/pinterest/issues';
@@ -72,10 +84,11 @@ function serveBuildRequests() {
     }));
 }
 
-function createGameWindow() {
+function createGameWindow(openFriends) {
+  const [width, height] = prefs.gameSize === 'auto' ? [1280, 800] : prefs.gameSize.split('x').map(Number);
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width, height,
+    useContentSize: prefs.gameSize !== 'auto',
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#000000',
@@ -116,7 +129,8 @@ function createGameWindow() {
   });
 
   if (prefs.fullscreen) win.setFullScreen(true);
-  if (DEV_URL) win.loadURL(DEV_URL);
+  if (openFriends) win.loadURL(DEV_URL ? `${DEV_URL}/index.html#friends` : `${SCHEME}://app/index.html#friends`);
+  else if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadURL(`${SCHEME}://app/index.html`);
   return win;
 }
@@ -127,9 +141,19 @@ function createGameWindow() {
 // Its settings live in <userData>/launcher.json.
 const PREFS_FILE = () => path.join(app.getPath('userData'), 'launcher.json');
 const PREF_KEYS = ['autoplay', 'fullscreen', 'returnToLauncher'];
-let prefs = { autoplay: false, fullscreen: false, returnToLauncher: true };
+const GAME_SIZES = ['auto', '1280x720', '1600x900', '1920x1080'];
+const prefs = { autoplay: false, fullscreen: false, returnToLauncher: true, autoCheck: true, gameSize: 'auto' };
+function validPref(key, value) {
+  if (key === 'gameSize') return GAME_SIZES.includes(value);
+  if (key === 'autoCheck') return typeof value === 'boolean';
+  if (!PREF_KEYS.includes(key) || typeof value !== 'boolean') return false;
+  return true;
+}
 function loadPrefs() {
-  try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(PREFS_FILE(), 'utf8')) }; } catch { /* first run */ }
+  try {
+    const saved = JSON.parse(fs.readFileSync(PREFS_FILE(), 'utf8'));
+    for (const [k, v] of Object.entries(saved)) if (validPref(k, v)) prefs[k] = v;
+  } catch { /* first run */ }
 }
 function savePrefs() {
   try { fs.writeFileSync(PREFS_FILE(), JSON.stringify(prefs)); } catch { /* a read-only profile: keep them for this run */ }
@@ -158,10 +182,12 @@ function installInfo() {
   return { mode, installDir, exe, dataDir: app.getPath('userData'), shell: app.getVersion(), electron: process.versions.electron, uninstaller };
 }
 
+let logify = null;
+let library = null;
 let updater = null;
 let launcherWin = null;
 let gameWin = null;
-let pendingPlay = false;
+let pendingPlay = null; // 'game' or 'friends', consumed once when the game opens
 let quitting = false;
 let shellApplied = false;
 
@@ -169,20 +195,22 @@ function sendState(s) {
   if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('hush:ln:state', s);
   if (gameWin && !gameWin.isDestroyed()) gameWin.webContents.send('hush:update:progress', gameView(s));
   // ИГРАТЬ was pressed while the new game was downloading: go as soon as it is in (or failed)
-  if (pendingPlay && !['downloading', 'checking'].includes(s.phase)) { pendingPlay = false; openGame(); }
+  if (pendingPlay && !['downloading', 'checking'].includes(s.phase)) openGame(pendingPlay);
 }
 
 function createLauncher() {
   const win = new BrowserWindow({
-    width: 980,
-    height: 600,
-    resizable: false,
-    maximizable: false,
+    width: 1280,
+    height: 820,
+    minWidth: 900,
+    minHeight: 610,
+    resizable: true,
+    maximizable: true,
     fullscreenable: false,
     frame: false,
     backgroundColor: '#050607',
-    title: 'ТИШЕ / HUSH',
-    icon: fs.existsSync(ICON) ? ICON : undefined,
+    title: 'Archon',
+    icon: fs.existsSync(LAUNCHER_ICON) ? LAUNCHER_ICON : ICON,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload-launcher.cjs'),
@@ -197,29 +225,32 @@ function createLauncher() {
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.on('closed', () => { launcherWin = null; if (!gameWin) app.quit(); });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isLauncherPage(url, DEV_URL)) event.preventDefault();
+  });
+  win.on('closed', () => { logify?.dispose(); launcherWin = null; if (!gameWin) app.quit(); });
   if (DEV_URL) win.loadURL(`${DEV_URL}/launcher.html`);
   else win.loadURL(`${SCHEME}://app/launcher.html`);
   return win;
 }
 
 // ИГРАТЬ: the newest copy of the game, in its own window; the launcher steps aside
-function play(force) {
+function play(force, destination = pendingPlay || 'game') {
   if (gameWin) { if (gameWin.isMinimized()) gameWin.restore(); gameWin.focus(); return {}; }
-  if (!force && updater && updater.state.phase === 'downloading') { pendingPlay = true; return { waiting: true }; }
-  pendingPlay = false;
-  openGame();
+  if (!force && updater && updater.state.phase === 'downloading') { pendingPlay = destination; return { waiting: true }; }
+  openGame(destination);
   return {};
 }
 
-function openGame() {
+function openGame(destination) {
   if (gameWin) return;
+  pendingPlay = null;
   if (updater) gameCopy = updater.current();
-  gameWin = createGameWindow();
+  gameWin = createGameWindow(destination === 'friends');
   gameWin.on('closed', () => {
     gameWin = null;
     if (quitting) return;
-    if (launcherWin && prefs.returnToLauncher !== false) { launcherWin.show(); launcherWin.focus(); updater?.check(); }
+    if (launcherWin && prefs.returnToLauncher !== false) { launcherWin.show(); launcherWin.focus(); if (prefs.autoCheck) updater?.check(); }
     else app.quit();
   });
   launcherWin?.hide();
@@ -274,19 +305,30 @@ function swapPortable(file, restart) {
 
 function wireLauncherIpc() {
   const fromLauncher = (e) => !!launcherWin && e.sender === launcherWin.webContents;
-  ipcMain.handle('hush:ln:state', (e) => (fromLauncher(e) ? updater.snapshot() : null));
-  ipcMain.handle('hush:ln:play', (e, force) => (fromLauncher(e) ? play(!!force) : null));
-  ipcMain.handle('hush:ln:retry', (e) => (fromLauncher(e) ? updater.check() : null));
-  ipcMain.handle('hush:ln:shell', (e) => (fromLauncher(e) ? applyShell(true) : false));
-  ipcMain.handle('hush:ln:prefs', (e) => (fromLauncher(e) ? { ...prefs } : null));
+  const trusted = e => fromLauncher(e) && e.senderFrame === e.sender.mainFrame &&
+    isLauncherPage(e.senderFrame?.url, DEV_URL);
+  ipcMain.handle('hush:ln:logify', (e, action) => trusted(e) ? logify.action(action) : null);
+  ipcMain.handle('hush:ln:library', (e, action, id) => trusted(e) ? library.action(action, id, launcherWin) : null);
+  ipcMain.handle('hush:ln:state', (e) => (trusted(e) ? updater.snapshot() : null));
+  ipcMain.handle('hush:ln:play', (e, force) => (trusted(e) ? play(!!force) : null));
+  ipcMain.handle('hush:ln:friends', (e) => (trusted(e) ? play(false, 'friends') : null));
+  ipcMain.handle('hush:ln:retry', (e) => (trusted(e) ? updater.check() : null));
+  ipcMain.handle('hush:ln:shell', (e) => (trusted(e) ? applyShell(true) : false));
+  ipcMain.handle('hush:ln:prefs', (e) => (trusted(e) ? { ...prefs } : null));
   ipcMain.handle('hush:ln:pref', (e, key, value) => {
-    if (!fromLauncher(e) || !PREF_KEYS.includes(key) || typeof value !== 'boolean') return false;
+    if (!trusted(e) || !validPref(key, value)) return false;
     prefs[key] = value;
     savePrefs();
     return true;
   });
   ipcMain.handle('hush:ln:open', (e, what) => {
-    if (!fromLauncher(e)) return false;
+    if (!trusted(e)) return false;
+    if (what === 'webify' || what === 'justify') {
+      const release = what === 'webify'
+        ? 'https://github.com/SanLARAN/Webify/releases/latest'
+        : 'https://github.com/SanLARAN/Justify/releases/latest';
+      return shell.openExternal(release).then(() => true, () => false);
+    }
     const info = installInfo();
     if (what === 'folder' || what === 'data') shell.openPath(info.dataDir);
     else if (what === 'install') { if (info.mode === 'portable') shell.showItemInFolder(info.exe); else shell.openPath(info.installDir); }
@@ -299,19 +341,19 @@ function wireLauncherIpc() {
   });
   // (3.1k) the settings tab: the folders, and the two things it can do with them
   ipcMain.handle('hush:ln:info', (e) => {
-    if (!fromLauncher(e)) return null;
+    if (!trusted(e)) return null;
     const { mode, installDir, dataDir, shell: ver, electron, uninstaller } = installInfo();
     return { mode, installDir, dataDir, shell: ver, electron, canUninstall: !!uninstaller };
   });
   ipcMain.handle('hush:ln:repair', async (e) => {
     if (!fromLauncher(e)) return null;
     if (gameWin) return { error: 'playing' };
-    return updater.repair();
+    return trusted(e) ? updater.repair() : null;
   });
   // hand over to electron-builder's uninstaller (it asks for itself, and about the saves): the launcher steps out
   // of its way, and a shell update downloaded in the background is not installed on the way out
   ipcMain.handle('hush:ln:uninstall', (e) => {
-    if (!fromLauncher(e) || gameWin) return false;
+    if (!trusted(e) || gameWin) return false;
     const { uninstaller } = installInfo();
     if (!uninstaller) return false;
     try {
@@ -325,9 +367,12 @@ function wireLauncherIpc() {
     return true;
   });
   ipcMain.handle('hush:ln:win', (e, action) => {
-    if (!fromLauncher(e)) return false;
+    if (!trusted(e)) return false;
     if (action === 'min') launcherWin.minimize();
-    else if (action === 'close') launcherWin.close();
+    else if (action === 'max') {
+      if (launcherWin.isMaximized()) launcherWin.unmaximize();
+      else launcherWin.maximize();
+    } else if (action === 'close') launcherWin.close();
     return true;
   });
 }
@@ -350,7 +395,7 @@ function gameView(s) {
 function wireGameIpc() {
   const fromGame = (e) => !!gameWin && e.sender === gameWin.webContents;
   ipcMain.handle('hush:version', () => gameCopy.version);
-  ipcMain.handle('hush:update:check', async (e) => (fromGame(e) && updater ? gameView(await updater.check()) : null));
+  ipcMain.handle('hush:update:check', async (e) => (fromGame(e) && updater ? gameView(prefs.autoCheck ? await updater.check() : updater.snapshot()) : null));
   ipcMain.handle('hush:update:page', () => { shell.openExternal(PAGE); return true; });
   // reload the game window onto the newest copy (only between shifts: the button lives in the menu)
   ipcMain.handle('hush:update:restart', (e) => {
@@ -404,8 +449,10 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    logify = createLogify({ app, safeStorage });
+    library = createLibrary({ app, dialog, safeStorage });
     updater = new Updater({
-      net,
+      net, archon: true,
       userData: app.getPath('userData'),
       bundledDir: DIST,
       bundledVersion: app.getVersion(),
@@ -421,18 +468,19 @@ if (!app.requestSingleInstanceLock()) {
     // a copy of the game from before the launcher existed has no launcher.html: straight into the game then
     const hasLauncher = !!DEV_URL || fs.existsSync(path.join(gameCopy.dir, 'launcher.html'));
     if (hasLauncher) launcherWin = createLauncher();
-    const first = updater.check();
+    const first = prefs.autoCheck ? updater.check() : Promise.resolve();
     if (!hasLauncher || process.argv.includes('--play')) openGame();
     else if (prefs.autoplay) {
       // «сразу запускать игру»: look for an update for a moment, then go (a download in progress is waited for)
       Promise.race([first, new Promise((r) => setTimeout(r, 6000))]).then(() => { if (!gameWin) play(false); });
     }
     // a window that stays open all evening still hears about new builds
-    setInterval(() => { updater.check(); }, 3 * 3600 * 1000).unref?.();
+    setInterval(() => { if (prefs.autoCheck) updater.check(); }, 3 * 3600 * 1000).unref?.();
   });
 
   // a new shell downloaded in the background installs on the way out (no restart: the player was quitting)
   app.on('before-quit', (e) => {
+    logify?.dispose();
     quitting = true;
     if (!shellApplied && updater?.state.shell.phase === 'ready' && updater.shellFile) {
       e.preventDefault();

@@ -5,9 +5,11 @@
 #menu :is(.menu-shift,.signal,.book-clue,#bestLine,#homeRoomCaption,#btnAtlas,.home-rule,.coop-ico){display:none!important}
 #menu .stations{color:var(--ash);letter-spacing:.25em;font-size:11px;text-transform:uppercase;margin-bottom:clamp(10px,2.4vh,42px)}
 #menu .stations i{width:7px;height:7px;display:inline-block;background:var(--red);margin-right:12px;box-shadow:0 0 12px var(--red)}
-#menu .title{font-size:min(10vw,15vh,185px);line-height:1;letter-spacing:.055em;filter:drop-shadow(2px 6px 12px #000);margin:0}
-#menu .tagline{font-size:clamp(11px,1vw,14px);margin-top:7px;color:var(--ash);letter-spacing:.34em}
-#menu .menu-main{width:var(--mw);max-width:89vw;margin:4vh 0 0}
+#menu .dossier .title-block{isolation:auto;--sign-width:min(var(--mw),46vh)}
+#menu #titleText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+#menu #bioSign{display:block;width:var(--sign-width);height:auto;aspect-ratio:2;margin-left:calc(-.067 * var(--sign-width));mix-blend-mode:screen;pointer-events:none}
+#menu .tagline{font-size:clamp(11px,1vw,14px);margin-top:2px;color:var(--ash);letter-spacing:.34em}
+#menu .menu-main{width:var(--mw);max-width:89vw;margin:2.5vh 0 0}
 .modeRail,.categories{display:flex;gap:26px;border-bottom:1px solid #ccb59842}
 .modeRail button,.categories button{cursor:pointer;background:none;font:700 14px 'JetBrains Mono',monospace;text-align:left;letter-spacing:.13em;color:var(--ash);padding:10px 0;border:none;text-transform:uppercase;border-bottom:2px solid transparent;transition:color .18s,border-color .18s}
 .modeRail button[aria-pressed=true],.categories button[aria-pressed=true]{color:var(--bone);border-color:var(--red)}
@@ -84,6 +86,10 @@ body.hunting.beast #tItem{right:calc(213px + var(--safe-r))}
 #huntHud strong{font-size:1.22em;color:var(--amber)}
 #huntHud footer{position:absolute;top:65%;left:50%;transform:translateX(-50%);text-align:center;background:#03070abf;padding:6px 16px}
 #huntHud progress{accent-color:var(--amber);width:100%}
+@media(max-height:760px){
+ #menu .dossier .title-block{--sign-width:min(var(--mw),39vh)}
+ #menu .dossier{padding-top:3vh;padding-bottom:64px}
+}
 @media(max-height:680px){
  #menu .dossier{padding-top:4vh;padding-bottom:62px}
  #menu .menu-main{margin-top:12px}
@@ -103,7 +109,7 @@ body.hunting.beast #tItem{right:calc(213px + var(--safe-r))}
  #menu .dossier>#socialDock{top:12px;width:144px;max-height:140px;padding:4px}
  #menu .dossier>#socialDock:not(:hover,:focus-within) .social-add{display:none}
  #menu .stations,#menu .tagline{display:none}
- #menu .title{font-size:17vw}
+ #menu .dossier .title-block{--sign-width:min(86vw,42vh,375px)}
  #menu .menu-main{margin-top:14px}
  #settingsPanel .console:not(.graphics-expanded){grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto;gap:15px}
  .console:not(.graphics-expanded) .categories{grid-area:auto;flex-direction:row;gap:10px;overflow:auto}
@@ -121,14 +127,20 @@ body.hunting.beast #tItem{right:calc(213px + var(--safe-r))}
 @media(pointer:coarse){
  #huntHud aside{bottom:auto;top:24vh;max-width:52vw}
 }
-@media(max-height:490px) and (min-width:701px){
- #menu .dossier{padding-top:12px;padding-bottom:42px}
- #menu .dossier .title{font-size:42px}
- #menu .dossier .menu-main{margin-top:2px}
+@media(max-height:560px){
+ #menu .dossier .title-block{--sign-width:min(55vw,34vh)}
+ #menu .dossier .menu-main{margin-top:4px}
  #menu .modeSummary{display:none}
+}
+@media(max-height:490px){
+ #menu .dossier{padding-top:12px;padding-bottom:42px}
+ #menu .dossier .title-block{--sign-width:clamp(88px,calc(100vh - 228px),185px)}
+ #menu .dossier .menu-main{margin-top:2px}
  #menu #homeList .home-item{min-height:29px;padding-block:4px!important}
  #menu .dossier .menu-foot{bottom:6px}
  #menu #micPanel{margin-top:6px}
+}
+@media(max-height:490px) and (min-width:701px){
  #coopPanel.room .coop-top{top:5px}
  #coopPanel.room .coop-kicker{display:none}
  #coopPanel.room .roomModes{top:15%;max-height:42vh;width:40vw}
@@ -319,3 +331,32 @@ body.intro #skip{z-index:3;bottom:10vh}
 .story-film button { display:none;border:1px solid #c1a47752;background:#0d0e0fc7;padding:12px;pointer-events:auto }
 body.touch .story-film span { display:none }
 body.touch .story-film button { display:block }
+
+#huntHud i.cache{color:#ffd47e;border-color:#ffc459aa}
+#huntHud aside{background:linear-gradient(90deg,#030608ed,#06090bc2 74%,transparent);padding:11px 30px 12px 16px}
+body.beast #huntHud aside{border-color:var(--red)}
+#huntHud aside>div{display:flex;gap:1.75vw}
+#huntHud aside>strong{display:block;font-size:.95em;letter-spacing:.18em;margin:0 0 4px 2px}
+#huntHud aside section{display:flex;gap:8px;align-items:center}
+.sigil{position:relative;width:clamp(44px,3.8vw,72px);aspect-ratio:1;filter:drop-shadow(0 1px 3px #000)}
+.sigil img{position:absolute;width:100%;height:100%;inset:0;opacity:.22}
+.sigil img+img{clip-path:inset(var(--empty) 0 0);opacity:1;transition:clip-path 75ms linear}
+.sigil output{position:absolute;inset:0;display:grid;place-items:center;font-size:1.4em;font-weight:700;color:white;text-shadow:0 0 3px #000,0 0 8px #000,0 1px 2px #000}
+#huntHud .muted .sigil{opacity:.55}
+.sigil-name{display:grid;font-size:clamp(10px,.78vw,14px);line-height:1.48}
+.sigil-name kbd{font:inherit;color:#ffd69c}
+.sigil-name small{letter-spacing:.03em;text-transform:none;font-size:1em;color:#d0cbc3}
+body.beast .sigil-name kbd{color:#ff896e}
+body.hunting.empty-hands #tPing{opacity:.4}
+body.hunting #tPing::after{display:none}
+body.hunting.touch #huntHud aside{top:auto;bottom:calc(10px + var(--safe-b));left:50%;transform:translateX(-50%);padding:6px;max-width:none;text-align:center;border:0;background:#030608bf}
+body.hunting.touch #huntHud aside section{gap:0;display:grid;justify-items:center}
+body.hunting.touch #huntHud aside strong{margin:0}
+body.hunting.touch .sigil{width:35px}
+body.hunting.touch .sigil-name small,body.hunting.touch.beast .sigil-name{display:none}
+body.hunting.touch #huntHud footer{top:55%;font-size:10px;width:max-content;max-width:60vw}
+@media (max-width:690px) {
+  body.hunting.touch #huntHud aside{bottom:calc(16px + var(--safe-b));left:43%}
+  body.hunting.touch #huntHud aside>div{gap:2px}
+  body.hunting.touch #huntHud i{font-size:9px}
+}

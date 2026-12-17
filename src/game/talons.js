@@ -6,7 +6,8 @@ import { smoothstep } from '../core/rng.js';
 // In first person the heel of the palm is the pivot. Fingers pull in after the
 // wrist accelerates, then unfurl during the recovery. Shapes follow the three rigs.
 export class Talons {
-  constructor(game){
+  constructor(game,morph=null){
+    this.morph=morph;
     this.root=new T.Group();
     game.scene.add(this.root);
     this.mat=createWorldMaterial();
@@ -83,5 +84,6 @@ export class Talons {
       wrist.rotation.set(-.31-k*.8+.17*pry,s*(-.28+.57*k),s*(.24+.52*k));
       for(let j=0;j<fingers.length;j++)fingers[j].rotation.x=-.04+.09*Math.sin(t*2.7+j*.68+s)-k*.57-pry*.18;
     }
+    this.root.visible=!this.morph?.pose(a,this);
   }
 }

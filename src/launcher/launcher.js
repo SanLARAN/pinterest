@@ -1,23 +1,15 @@
-// 3.1d → 3.1k: the desktop launcher — the first window the .exe opens.
-//
-// Left: ИГРАТЬ, which carries its own progress while an update comes in, and one status line under it (with
-// «проверить» / «повторить»). Right: two tabs — what's new (the game's own patch notes) and settings: how the game
-// starts, the language, where it is installed and where the saves are, «проверить файлы игры», «удалить игру».
-//
-// It is a page of the game's own build (vite: launcher.html), so it has the game's fonts, words and patch notes,
-// and it updates together with the game — which also means it can be newer than the shell around it: whatever the
-// shell cannot do yet (an install from before 3.1k has no `info`) is simply not shown. Everything it does goes
-// through window.hushLauncher (electron/preload-launcher.cjs); opened in a plain browser it says so and points at
-// the web version instead. `?demo=<phase>` (browser only) shows a pretend state, for looking at the page.
-import '@fontsource/rubik-wet-paint/cyrillic-400.css';
-import '@fontsource/rubik-wet-paint/latin-400.css';
+// Archon is served from the same origin as HUSH. The desktop bridge is optional.
+import { mountLamp } from './hushLamp.js';
+import { updateFriends } from './community.js';
+import { bindMotion } from '../ui/bioSign.js';
 import '@fontsource/jetbrains-mono/cyrillic-400.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/cyrillic-700.css';
 import '@fontsource/jetbrains-mono/latin-700.css';
 import './launcher.css';
 import { t, setLang, getLang } from '../core/i18n.js';
-import { settings, saveSettings } from '../core/storage.js';
+import { refreshScope } from '../core/persistence.js';
+import { settings, saveSettings, reloadStorageState } from '../core/storage.js';
 import { NEWS } from '../ui/news.js';
 
 setLang(settings.lang);
@@ -52,7 +44,12 @@ let repairing = false;
 function applyWords() {
   document.documentElement.lang = getLang();
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
-  for (const b of document.querySelectorAll('[data-win]')) b.setAttribute('aria-label', t(b.dataset.win === 'min' ? 'lnMin' : 'lnClose'));
+  for (const b of document.querySelectorAll('[data-label]')) {
+    b.title = t(b.dataset.label);
+    b.setAttribute('aria-label', b.title);
+  }
+  showProfile();
+  syncMotion();
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-checked', String(b.dataset.lang === getLang()));
   renderNews();
   renderInfo();
@@ -62,11 +59,26 @@ function applyWords() {
 // ---------------------------------------------------------------- what's new (from the build this page belongs to)
 function renderNews() {
   const lang = getLang() === 'en' ? 'en' : 'ru';
-  $('lnNewsList').innerHTML = NEWS.slice(0, 6).map((n) => {
-    const e = n[lang] || n.ru;
-    return `<article><h3><b>${esc(n.v)}</b> ${esc(e.title)} <time>${esc(n.date || '')}</time></h3><ul>${e.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></article>`;
+  const records = NEWS.map(n => ({...n, ...(n[lang] || n.ru)}));
+  const articles = records.map((n,i) => {
+    const date=esc((n.date||'').split('-').reverse().join('.'));
+    const items = n.items.map(item => '<li>'+esc(item)+'</li>').join('');
+    return `<article id="release-${i}" class="story${n.major?' lead':''}">
+      <header>${n.major ? '<img alt="" src="./archon/'+esc(n.art||'banner')+'.webp">' : ''}
+        <small>${n.major ? esc(t('lnMajor'))+' · ' : ''}${esc(n.v)} <time>${date}</time></small>
+        <h3>${esc(n.title)}</h3>
+        ${n.summary?'<span>'+esc(t(n.summary))+'</span>':''}
+      </header><ul>${items}</ul></article>`;
   }).join('');
+  $('cards').innerHTML = articles;
+  $('jump').replaceChildren(new Option(t('lnGoVersion'),''),...records.map((n,i)=>new Option(n.v+'  ·  '+n.title,i)));
+  // Both entry points show the same continuous chronology.
+  $('lnNewsList').innerHTML=articles.replaceAll('id="release-','id="modal-release-');
 }
+$('jump').onchange=e=>{
+  if (e.target.value) $('release-'+e.target.value).scrollIntoView({block:'start'});
+  e.target.value='';
+};
 
 // ---------------------------------------------------------------- the state: ИГРАТЬ and the line under it
 function clock(ms) {
@@ -78,28 +90,29 @@ function render(s) {
   const play = $('lnPlay');
   const pct = Math.round((s.progress || 0) * 100);
   const downloading = s.phase === 'downloading';
+  document.querySelector('.brand').classList.toggle('loading',downloading || s.phase === 'checking');
   const busy = downloading && waitingToPlay;
   const running = s.phase === 'playing';
   play.style.setProperty('--p', downloading ? String(s.progress || 0) : '0');
   play.classList.toggle('busy', busy);
   play.classList.toggle('running', running);
-  play.disabled = busy || running;
-  $('lnPlayText').textContent = busy ? fill(t('lnUpdatingBtn'), { p: pct }) : running ? t('lnPlaying') : t('lnPlay');
+  play.disabled = $('storePlay').disabled = busy || running;
+  $('lnPlayText').textContent = busy ? fill(t('lnUpdatingBtn'), { p: pct }) : running ? t('lnPlaying') : t('lnStart');
 
   const line = $('lnLine');
   const warn = s.phase === 'error' || s.phase === 'offline';
   line.className = warn ? 'warn' : '';
   line.textContent = {
-    idle: '', dev: t('lnDev'), checking: t('lnChecking'),
+    idle: t('lnInstalled'), incompatible: t('lnLegacy'), browser: t('lnBrowserLink'), dev: t('lnDev'), checking: t('lnChecking'),
     latest: s.checkedAt ? fill(t('lnLatestAt'), { t: clock(s.checkedAt) }) : t('lnLatest'),
     downloading: s.size ? fill(t('lnDownloadingMb'), { v: s.latestGame || s.latest || '', p: pct, mb: mb(s.size) }) : fill(t('lnDownloading'), { v: s.latestGame || s.latest || '', p: pct }),
     ready: fill(t('lnReady'), { v: s.latestGame || s.game }),
     offline: t('lnOffline'), error: fill(t('lnError'), { e: s.error || '?' }), playing: t('lnPlaying'),
   }[s.phase] ?? '';
   const dot = document.querySelector('.ln-dot');
-  dot.className = `ln-dot ${downloading || s.phase === 'checking' ? 'busy' : warn ? 'warn' : ['latest', 'ready'].includes(s.phase) ? 'ok' : ''}`;
+  dot.className = `ln-dot ${downloading || s.phase === 'checking' ? 'busy' : warn ? 'warn' : ['latest', 'ready','idle','incompatible'].includes(s.phase) ? 'ok' : ''}`;
   $('lnRetry').hidden = !warn;
-  $('lnCheck').hidden = !['latest', 'ready'].includes(s.phase);
+  $('lnCheck').hidden = !['latest', 'ready','idle','incompatible'].includes(s.phase);
   $('lnPlayNow').hidden = !busy;
 
   // the shell's own update: quiet, it installs when you quit
@@ -108,6 +121,7 @@ function render(s) {
   $('lnShellLine').textContent = sh.phase === 'downloading' ? fill(t('lnShellGet'), { mb: mb(sh.size), p: Math.round((sh.progress || 0) * 100) })
     : sh.phase === 'ready' ? t('lnShellReady') : sh.phase === 'error' ? fill(t('lnShellError'), { e: sh.error || '?' }) : '';
   $('lnShellApply').hidden = sh.phase !== 'ready';
+  $('edition').textContent = NEWS[0].v;
   $('lnVer').textContent = fill(t('lnVersion'), { g: NEWS[0]?.v || '', v: s.game || '—' });
 
   $('lnRepair').disabled = repairing || downloading || s.phase === 'checking' || running;
@@ -130,26 +144,37 @@ function renderInfo() {
 
 async function start() {
   applyWords();
-  if (!api) {
-    document.querySelector('.ln-browser').hidden = false;
-    document.querySelector('.ln-go').hidden = true;
-    document.querySelector('.ln-side').hidden = true;
-    document.querySelector('.ln-main').style.gridTemplateColumns = '1fr';
-    return;
+  document.querySelector('.win').hidden = !api;
+  $('quickAdd').hidden = $('linkApp').hidden = !api?.library;
+  document.querySelector('.social').hidden = !api?.logify && !api?.friends;
+  $('friends').hidden = !api?.friends;
+  if (api?.library) void library();
+  $('nativePrefs').hidden = $('files').hidden = !api;
+  $('addGame').hidden = !api?.library;
+  for (const video of [$('forest'),$('sign')]) bindMotion(video);
+  mountLamp($('lnPlay'));
+  mountLamp($('storePlay'));
+  if (!api) { render({ phase: 'browser' }); return; }
+  if (!api.logify && real) {
+    for (const id of ['autoCheck','gameSize']) $(id).closest('label').hidden = true;
   }
+  if (api.logify) void auth('state');
   render(await api.state());
   api.onState((s) => {
     if (waitingToPlay && s.phase !== 'downloading') waitingToPlay = false; // (the shell starts the game itself)
     if (repairing && !['checking', 'downloading'].includes(s.phase)) {
       repairing = false;
       $('lnFilesNote').className = 'ln-note';
-      $('lnFilesNote').textContent = ['latest', 'ready'].includes(s.phase) ? t('lnRepairDone') : '';
+      $('lnFilesNote').textContent = t(s.phase === 'ready' ? 'lnRepairDone' : 'lnBundled');
     }
     render(s);
   });
   const p = await api.prefs();
+  $('autoCheck').checked = p.autoCheck !== false;
+  $('gameSize').value = p.gameSize || 'auto';
   $('lnAuto').checked = !!p.autoplay;
   $('lnFull').checked = !!p.fullscreen;
+  $('gameSize').disabled = !!p.fullscreen;
   $('lnBack').checked = p.returnToLauncher !== false;
   if (typeof api.info === 'function') {
     try { info = await api.info(); } catch { info = null; }
@@ -160,7 +185,8 @@ async function start() {
 
 // ---------------------------------------------------------------- the controls
 $('lnPlay').addEventListener('click', async () => {
-  const r = await api?.play(false);
+  if (!api) { location.assign('./'); return; }
+  const r = await api.play(false);
   if (r && r.waiting) { waitingToPlay = true; if (last) render(last); }
 });
 $('lnPlayNow').addEventListener('click', () => api?.play(true));
@@ -173,10 +199,21 @@ $('lnBack').addEventListener('change', (e) => api?.setPref('returnToLauncher', e
 for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => api?.open(b.dataset.open));
 for (const b of document.querySelectorAll('[data-win]')) b.addEventListener('click', () => api?.win(b.dataset.win));
 
-// the language of the launcher and of the game (the same saved settings: one origin, hush://app)
+// The last match may have changed profiles or graphics settings.
+document.addEventListener('visibilitychange',()=>{
+  if (!real || document.hidden) return;
+  refreshScope();
+  reloadStorageState();
+  if (settings.lang !== getLang()) {
+    setLang(settings.lang);
+    applyWords();
+  }
+});
 for (const b of document.querySelectorAll('[data-lang]')) {
   b.addEventListener('click', () => {
     if (b.dataset.lang === getLang()) return;
+    refreshScope();
+    reloadStorageState();
     settings.lang = b.dataset.lang;
     saveSettings();
     setLang(settings.lang);
@@ -199,7 +236,7 @@ $('lnRepair').addEventListener('click', async () => {
   }
   if (r && r.phase && !['checking', 'downloading'].includes(r.phase)) {
     repairing = false;
-    note.textContent = ['latest', 'ready'].includes(r.phase) ? t('lnRepairDone') : '';
+    note.textContent = t(r.phase === 'ready' ? 'lnRepairDone' : 'lnBundled');
   }
   if (last) render(last);
 });
@@ -207,10 +244,14 @@ $('lnRepair').addEventListener('click', async () => {
 // «удалить игру»: one question here, then electron-builder's uninstaller takes over (and asks about the saves)
 const confirmBox = $('lnConfirm');
 let confirmFrom = null;
-function closeConfirm() { confirmBox.hidden = true; confirmFrom?.focus(); }
+function toggleConfirm(open) {
+  confirmBox.hidden = !open;
+  for (const section of $('panel').children) if (section !== confirmBox) section.inert = open;
+}
+function closeConfirm() { toggleConfirm(false); confirmFrom?.focus(); }
 $('lnUninstall').addEventListener('click', () => {
   confirmFrom = $('lnUninstall');
-  confirmBox.hidden = false;
+  toggleConfirm(true);
   $('lnConfirmNo').focus();
 });
 $('lnConfirmNo').addEventListener('click', closeConfirm);
@@ -230,6 +271,7 @@ function selectTab(tab, focus) {
     x.tabIndex = on ? 0 : -1;
     $(x.getAttribute('aria-controls')).hidden = !on;
   }
+  $('panel').setAttribute('aria-labelledby', tab.id);
   if (focus) tab.focus();
 }
 for (const tab of tabs) {
@@ -253,32 +295,186 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === document.body && !$('lnPlay').disabled) $('lnPlay').click();
+  if (!document.querySelector('dialog[open]') && (e.key === 'Enter' || e.key === ' ') && document.activeElement === document.body && !$('lnPlay').disabled) $('lnPlay').click();
 });
 
-// ---------------------------------------------------------------- the sonar behind it all
-function sonar() {
-  const cv = $('lnSonar');
-  const ctx = cv.getContext('2d');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const size = () => { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; };
-  size();
-  addEventListener('resize', size);
-  const draw = (now) => {
-    const w = cv.width, h = cv.height, cx = w * 0.3, cy = h * 0.58, k = devicePixelRatio;
-    ctx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 4; i++) {
-      const ph = still ? i / 4 : ((now / 3200 + i / 4) % 1);
-      const r = ph * Math.max(w, h) * 0.75;
-      ctx.strokeStyle = `rgba(214, 205, 192, ${0.13 * (1 - ph)})`;
-      ctx.lineWidth = 1.5 * k;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
+for (const modal of document.querySelectorAll('dialog')) {
+  modal.querySelector('.dismiss').onclick = () => modal.close();
+  modal.addEventListener('click', e => {
+    if (e.target === modal) {
+      const {top,right,bottom,left} = modal.getBoundingClientRect();
+      if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) modal.close();
     }
-    if (!still) requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
+  });
+  modal.addEventListener('cancel', e => {
+    if (!confirmBox.hidden) { e.preventDefault(); closeConfirm(); }
+  });
 }
-sonar();
-start();
+$('settings').onclick = () => {
+  selectTab($('lnTabSettings'), false);
+  $('panel').showModal();
+  $('lnTabSettings').focus();
+  $('lnPaneSettings').scrollTop = 0;
+};
+$('autoCheck').onchange = e => api?.setPref('autoCheck',e.target.checked);
+$('gameSize').onchange = e => api?.setPref('gameSize',e.target.value);
+$('lnFull').addEventListener('change', () => { $('gameSize').disabled = $('lnFull').checked; });
+const system = matchMedia('(prefers-reduced-motion: reduce)');
+function syncMotion() {
+  let active = !system.matches;
+  try { active &&= localStorage.getItem('archon.motion') !== 'off'; } catch { /* private window */ }
+  $('motion').checked = active;
+  document.documentElement.classList.toggle('still',!active);
+  $('motion').disabled = system.matches;
+  $('motionHint').textContent = t(system.matches?'lnSystem':'lnMotionHint');
+  $('pause').hidden = system.matches;
+  $('pause').title = t(active?'lnStill':'lnAnimate');
+  $('pause').setAttribute('aria-label',$('pause').title);
+  $('pause').querySelector('path').setAttribute('d',active?'M8 5V19M16 5V19':'M6 4V20L19 12Z');
+}
+function motion(active) {
+  try { localStorage.setItem('archon.motion', active?'on':'off'); } catch { syncMotion(); return; }
+  syncMotion();
+  window.dispatchEvent(new Event('archonmotion'));
+}
+$('motion').onchange = e => motion(e.target.checked);
+$('pause').onclick = () => motion(!$('motion').checked);
+system.addEventListener('change',syncMotion);
+addEventListener('storage',syncMotion);
+
+let profile = {}, timer, serial = 0;
+const avatar = $('account').querySelector('.avatar');
+const placeholder = avatar.firstElementChild;
+function showProfile() {
+  const {pending,user,code,error,available} = profile;
+  const message = {missing:'lnMissing',denied:'lnDenied',timeout:'lnTimeout',storage:'lnStorage'}[error];
+  $('account').hidden = !api?.logify;
+  $('account').disabled = !!(profile.pending && !code);
+  $('userTitle').textContent = user?.name || (pending ? 'Logify' : t('lnGuest'));
+  $('accountName').textContent = user ? (user.handle || 'Logify') : pending ? code : t('lnLogin');
+  updateFriends(user?.id || null);
+  if (user?.photo && avatar.firstElementChild === placeholder) {
+    const el = document.createElement(user.photo.startsWith('data:video/')?'video':'img');
+    el.alt = '';
+    el.src = user.photo;
+    if (el.tagName === 'VIDEO') { el.muted = true; el.loop = true; el.autoplay = !system.matches; }
+    avatar.replaceChildren(el);
+  } else if (!user?.photo) avatar.replaceChildren(placeholder);
+  $('code').hidden = !pending;
+  $('code').textContent = code || '';
+  $('signInName').textContent = user ? [user.name,user.handle].filter(Boolean).join(' · ') : '';
+  $('authNote').textContent = t(pending?'lnCode':message || (error?'lnAuthFail':available===false&&!user?'lnMissing':'lnLocal'));
+  $('authAction').textContent = t(pending?'lnCancel':user?'lnOut':'lnLogin');
+}
+async function auth(action) {
+  clearTimeout(timer);
+  const request = ++serial;
+  $('authAction').disabled = action !== 'state';
+  let result;
+  try { result = await api.logify(action); } catch { /* bridge closed */ }
+  if (request !== serial) return;
+  if (action === 'login' && result?.pending && !$('auth').open) return auth('cancel');
+  profile = result || {error:'unavailable'};
+  $('authAction').disabled = false;
+  showProfile();
+  if (profile.pending) timer = setTimeout(()=>auth('state'),500);
+}
+$('account').onclick = () => {
+  $('auth').showModal();
+  void auth('state');
+};
+$('authAction').onclick = () => auth(profile.pending?'cancel':profile.user?'logout':'login');
+$('auth').addEventListener('close', () => { if (profile.pending) void auth('cancel'); });
+
+let installed = [];
+async function library(action='list', id) {
+  if (!api?.library) return;
+  $('shelf').setAttribute('aria-busy','true');
+  let result;
+  try { result=await api.library(action,id); } catch { /* unavailable */ }
+  $('shelf').removeAttribute('aria-busy');
+  const error=result?.error;
+  $('libraryNote').textContent = t(error==='storage' ? 'lnStorage' : error||!result ? 'lnGameFail':'lnGameHelp');
+  if (!result) return;
+  installed=result.games;
+  $('games').replaceChildren();
+  $('railGames').replaceChildren();
+  updateProducts();
+  if (error && !$('shelf').open && !$('market').open) $('shelf').showModal();
+  if ($('market').open) $('storeNote').textContent=error ? $('libraryNote').textContent : '';
+  for (const game of result.games) {
+    const row=document.createElement('div'), play=document.createElement('button'), remove=document.createElement('button');
+    const icon=new Image();
+    icon.alt='';
+    icon.src=game.icon || './archon/archon.svg';
+    play.append(icon, document.createTextNode(game.name));
+    play.title=t('lnPlay')+' · '+game.name;
+    play.onclick=()=>library('play',game.id);
+    remove.textContent='×';
+    remove.title=t('lnDelete')+' · '+game.name;
+    remove.setAttribute('aria-label',remove.title);
+    remove.onclick=()=>library('remove',game.id);
+    const shortcut=play.cloneNode(true);
+    shortcut.onclick=play.onclick;
+    $('railGames').append(shortcut);
+    row.append(play,remove);
+    $('games').append(row);
+  }
+}
+$('library').onclick=()=>{ $('shelf').showModal(); void library(); };
+$('addGame').onclick=$('quickAdd').onclick=$('linkApp').onclick=()=>library('add');
+$('home').onclick=$('hush').onclick=()=>{
+  $('shelf').close();
+  document.querySelector('main').scrollTop=0;
+  $('lnPlay').focus({preventScroll:true});
+};
+$('friends').onclick=$('inbox').onclick=$('showRoster').onclick=async()=>{
+  $('friendSheet').close();
+  const r=await api?.friends?.();
+  if (r?.waiting) { waitingToPlay=true; if (last) render(last); }
+};
+$('store').onclick=()=>{
+  updateProducts();
+  $('storeNote').textContent='';
+  $('market').showModal();
+};
+$('storePlay').onclick=()=>{
+  $('market').close();
+  document.querySelector('main').scrollTop=0;
+  $('lnPlay').click();
+};
+for (const tab of document.querySelectorAll('[data-group]')) tab.onclick=()=>{
+  for (const b of document.querySelectorAll('[data-group]')) {
+    b.setAttribute('aria-pressed',String(tab===b));
+    $(b.dataset.group).hidden=tab!==b;
+  }
+  $('storeNote').textContent='';
+};
+function updateProducts() {
+  for (const b of document.querySelectorAll('[data-product]')) {
+    const product=b.dataset.product;
+    const game=installed.find(g=>g.name.toLowerCase()===product);
+    b.textContent=t(game?'lnRun':'lnGet');
+    b.onclick=async()=>{
+      if (game) return library('play',game.id);
+      if (api?.open) {
+        if (!await api.open(product)) $('storeNote').textContent=t('lnOpenError');
+        return;
+      }
+      const repo=product==='webify'?'Webify':'Justify';
+      window.open('https://github.com/SanLARAN/'+repo+'/releases/latest','_blank','noopener,noreferrer');
+    };
+  }
+}
+
+// The anchor covers the first paint. A slow or offline updater cannot block Play.
+const boot=$('boot');
+function reveal() {
+  boot.classList.add('ready');
+  setTimeout(()=>boot.remove(),420);
+}
+const started=performance.now();
+Promise.race([start(),new Promise(resolve=>setTimeout(resolve,2200))]).finally(()=>{
+  const motionOff=system.matches || !$('motion').checked;
+  setTimeout(reveal,motionOff ? 0 : Math.max(0,1150-(performance.now()-started)));
+});

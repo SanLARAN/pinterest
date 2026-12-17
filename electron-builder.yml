@@ -9,7 +9,7 @@
 # Build locally:  npm run build && npm run desktop:win
 # In CI:          .github/workflows/desktop.yml (Actions → Desktop (HUSH) → Run workflow)
 appId: ru.hush.echolocation
-productName: HUSH
+productName: Archon
 copyright: ТИШЕ / HUSH
 
 # electron-builder normally reads the version from devDependencies; the desktop deps are installed on demand, so
@@ -25,6 +25,8 @@ files:
   - electron/serve.cjs
   - electron/update.cjs
   - electron/oauth.cjs
+  - electron/logify.cjs
+  - electron/library.cjs
   - electron/preload.cjs
   - electron/preload-launcher.cjs
   - electron/updater.cjs
@@ -42,7 +44,7 @@ asar: true
 compression: maximum
 
 win:
-  icon: electron/assets/icon.png
+  icon: electron/assets/archon.png
   target:
     - target: nsis
       arch: [x64]
@@ -66,7 +68,7 @@ nsis:
   displayLanguageSelector: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: ТИШЕ HUSH
+  shortcutName: Archon
   runAfterFinish: true
   deleteAppDataOnUninstall: false
   artifactName: HUSH-Setup-${version}.${ext}

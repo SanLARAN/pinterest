@@ -1,3 +1,29 @@
+# BIO HAZARD
+
+Вывеска для Archon и главного меню. Из папки `tools/cinema` запусти команды в PowerShell. Нужны Blender 5.3 с Cycles OptiX, шрифт Impact, Python с NumPy и OpenCV, FFmpeg с libx264.
+
+```powershell
+$blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
+& $blender -b --factory-startup --python-exit-code 1 --python bio.py -- Bio 1600 24 all 0 143
+& $blender -b --factory-startup --python-exit-code 1 --python bio.py -- Bio-Master 1600 24 save
+py -3.12 sign.py
+```
+
+Первая команда отрисует 144 кадра, вторая сохранит редактируемую сцену с ключами в `Bio-Master.blend`. Свет вокруг трубок добавляется в `sign.py`. Он записывает шестисекундный цикл и постер в `public/archon`. Кадр 144 совпадает с начальной позицией, в видео он опущен.
+
+## Зелёная фара HUSH
+
+Модель кнопки в Archon состоит из металлического обода, уплотнителя, стеклянных призм, отражателя и нити накала. Cycles рендерит три состояния. В папке `tools/cinema` выполни команды после назначения `$blender` выше.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 --python hushLamp.py -- Lamp 1120 96 0 6 24
+foreach ($frame in @('0000','0006','0024')) {
+  ffmpeg -y -i "Lamp/$frame.png" -lossless 0 -q:v 96 -pix_fmt yuva420p "../../public/archon/lens-$frame.webp"
+}
+```
+
+В `src/launcher/hushLamp.js` шейдер WebGL 2 меняет яркость и положение отражения только во время взаимодействия. При недоступном WebGL остаётся CSS-переход. Вариант фары предусмотрен только для HUSH в библиотеке и магазине. Надпись берётся из локализации.
+
 # Последний сигнал
 
 Генератор четырёх сцен и трёх роликов для первого уровня. В игру входят готовые MP4 в `public/video`. Весь монтаж идёт в 24 кадра в секунду, первый кадр имеет номер 0. Для сборки игры Blender не требуется.

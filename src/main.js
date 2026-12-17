@@ -628,7 +628,9 @@ window.addEventListener('keydown', splashKey, { capture: true });
 window.addEventListener('pointerdown', splashKey, { capture: true });
 // once a launch, not on every reload (a map switch reloads the page), never for an invite link, a debug start
 // or a browser driven by a test
+const launchFriends = !!globalThis.hushDesktop && location.hash === '#friends';
 function wantSplash() {
+  if (launchFriends) return false;
   if (DEBUG.nosplash || DEBUG.range || DEBUG.autostart || DEBUG.night || DEBUG.nointro || DEBUG.t > 0 || DEBUG.chapter) return false;
   if (cleanCode(params.get('room')).length >= 4 || (typeof navigator !== 'undefined' && navigator.webdriver)) return false;
   try { return !sessionStorage.getItem('hush.splash'); } catch { return true; }
@@ -1534,6 +1536,10 @@ function boot() {
     if (params.has('sfx')) import('./ui/sfxtest.js').then((m) => m.mountSfxPanel(audio));
     lobby.menuLabel();
     cloud.start();social.update();syncIdentityFields();
+    if (launchFriends) {
+      history.replaceState(null, '', location.pathname + location.search);
+      account.open('friends');
+    }
     setTimeout(() => {
       if (state === 'menu' && ensureGarage()) {
         try { renderer.compile(garage.scene, garage.camera); } catch { /* it'll compile on first draw */ }

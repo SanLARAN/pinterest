@@ -1471,6 +1471,64 @@ export class AudioEngine {
   }
 
   // ---------- monster sounds ----------
+  // Two throats, one breath. The old voice tears down into dry fragments,
+  // then the new voice inhales through them before the bones lock together.
+  morph(x, y, z, before, form, own = false) {
+    if (!this.ready) return null;
+    const t = this.now, pitch = [89, 128, 58], vowel = ['e', 'i', 'o'];
+    const mix = this._gain(own ? .84 : 1);
+    this._out(mix, this.sfx, .26);
+    // At a distance the source follows the collapsing chest. For your own
+    // ears keep the throat centred and spread the debris around your head.
+    const voice = own ? mix : this._panner(x, y+1, z, 3.4, .94);
+    let left = voice, right = voice;
+    if (own) {
+      left = this._stereo(-.72);
+      right = this._stereo(.72);
+      left.connect(mix);
+      right.connect(mix);
+    } else {
+      voice.connect(mix);
+      if (voice.positionY) {
+        const heights = [2.28, .63, 1.8];
+        voice.positionY.setValueAtTime(y+heights[before], t);
+        voice.positionY.linearRampToValueAtTime(y+.09, t+.66);
+        voice.positionY.setValueAtTime(y+.09, t+.91);
+        voice.positionY.linearRampToValueAtTime(y+heights[form], t+1.54);
+      }
+    }
+
+    const throat = (at, f0, vowels, attack, level, tail) => {
+      const envelope = this._gain();
+      const src = this._voice(t+at, {
+        f0, vowel:vowels, dur:attack+tail, vib:[6.7,51], jitter:45, rasp:.54, q:5.2, fg:2.2,
+      });
+      src.connect(envelope).connect(voice);
+      this._env(envelope, t+at, attack, level, tail);
+    };
+    const f = pitch[before], next = pitch[form];
+    throat(0, [[0,f*1.6],[.093,f*1.93],[.44,36]], [[0,vowel[before]],[.109,'A'],[.47,'u']], .081, .37, .52);
+    this._tone(t, {f:96, fEnd:29, a:.018, d:.67, gain:.29, dest:voice});
+    this._noiseBurst(t, {f:3350, fEnd:482, q:.65, gain:.46, d:.33, dest:voice});
+
+    // Brittle impacts, falling in pitch and becoming sparser as the pile settles.
+    for (let i=0; i<17; i++) {
+      const k = i / 17, at = t + .046 + .717*k*k + Math.random()*.033;
+      this._noiseBurst(at, {f:4250-2600*k+Math.random()*480, q:1.75, a:.0007,
+        d:.026+.059*Math.random(), gain:.46-.19*k, dest:i%2 ? left : right});
+    }
+    this._noiseBurst(t+.44, {buf:this.brown, type:'lowpass', f:560, gain:.43, a:.17, d:.33, dest:voice});
+    // The scattering reverses. A thin second pitch splits away from the rising fundamental.
+    this._noiseBurst(t+.85, {f:1940, q:1.25, a:.58, d:.14, gain:.29, dest:left});
+    this._tone(t+.93, {type:'triangle', f:next*2.08, a:.548, d:.13, gain:.075, dest:right});
+    throat(.9, [[0,31],[.41,next*.81],[.607,next*1.5],[.86,next*.66]],
+      [[0,'u'],[.38,'y'],[.6,vowel[form]],[.83,'a']], .582, .48, .33);
+    this._tone(t+1.535, {f:next*.71, a:.007, d:.394, gain:.34, dest:voice});
+    this._noiseBurst(t+1.553, {f:1030, q:.68, gain:.78, d:.144, dest:voice});
+    this._noiseBurst(t+1.581, {type:'highpass', f:3380, q:.57, gain:.18, d:.108, dest:voice});
+    return () => mix.gain.setTargetAtTime(0, this.now, .012);
+  }
+
   // a low, wet throat that keeps catching (vocal fry) — it heard something
   growl(x, y, z, gain = 0.8) {
     if (!this.ready) return;

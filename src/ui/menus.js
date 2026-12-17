@@ -1,4 +1,5 @@
 import { AdvancedGraphics } from './graphics.js';
+import { bindMotion } from './bioSign.js';
 // Menu screens, settings and high-score tables.
 import { t, setLang, getLang } from '../core/i18n.js';
 import { settings, saveSettings, getScores } from '../core/storage.js';
@@ -20,6 +21,7 @@ export class Menus {
     this.settingsReturn = null;
     this.highlight = -1;
     this.graphics = new AdvancedGraphics({ onChange: key => this.h.onSettingsChanged?.(key), stats: () => this.h.graphicsStats?.() });
+    bindMotion($('bioSign'), $('menu'));
     this._bind();
     this.applyI18n();
     this.loadSettingsForm();

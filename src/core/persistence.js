@@ -5,6 +5,8 @@ const listeners=new Set(),memory=new Map();let muted=0;
 function readActive(){try{const v=localStorage.getItem(ACTIVE);return UUID.test(v||'')?v:'guest';}catch{return'guest';}}
 let scope=readActive();
 export const getScope=()=>scope;
+// The desktop launcher can outlive a change of account in the game window.
+export function refreshScope(){scope=readActive();}
 export const isAccountScope=(v=scope)=>UUID.test(v||'');
 export function scopedKey(key,owner=scope){if(owner==='guest')return key;if(!isAccountScope(owner))throw new Error('bad_scope');return`hush.account.${owner}.${key}`;}
 export function readJSON(key,fallback=null,owner=scope){let k;try{k=scopedKey(key,owner);}catch{return fallback;}let raw=null;try{raw=localStorage.getItem(k);}catch{}if(raw===null)raw=memory.get(k)??null;try{return raw===null?fallback:JSON.parse(raw);}catch{return fallback;}}

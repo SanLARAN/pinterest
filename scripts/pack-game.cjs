@@ -11,7 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const pak = require('../electron/pak.cjs');
-const { shellId } = require('../electron/content.cjs');
+const { shellId, hasArchon } = require('../electron/content.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const arg = (name, def) => {
@@ -54,6 +54,7 @@ function main() {
   const ev = electronVersion();
   const manifest = {
     v: 1,
+    ...(hasArchon(dist) ? { archon: 1 } : {}),
     version,
     game: gameRound(),
     pak: { name: pakName, size: buf.length, sha256: pak.sha256(buf) },

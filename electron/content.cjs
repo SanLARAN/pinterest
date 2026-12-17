@@ -33,19 +33,27 @@ function intact(dir, version) {
   return !!m && m.version === version && fs.existsSync(path.join(dir, 'index.html'));
 }
 
+// The launcher ships inside each game copy. Even a newer HUSH-only .pak
+// would silently replace Archon with the retired single-game launcher.
+function hasArchon(dir) {
+  try {
+    return /<meta\s+name=["']archon["']\s+content=["']1["']/i.test(fs.readFileSync(path.join(dir, 'launcher.html'), 'utf8'));
+  } catch { return false; }
+}
+
 // the copy to serve: { dir, version, source: 'update' | 'bundled' }
-function resolve({ userData, bundledDir, bundledVersion }) {
+function resolve({ userData, bundledDir, bundledVersion, archon = false }) {
   const bundled = { dir: bundledDir, version: bundledVersion, source: 'bundled' };
   if (!userData) return bundled;
   const cur = readJson(path.join(root(userData), 'current.json'));
   if (!cur || !VERSION.test(cur.version || '')) return bundled;
   const dir = path.join(root(userData), cur.version);
-  if (!intact(dir, cur.version)) return bundled;
+  if (!intact(dir, cur.version) || (archon && !hasArchon(dir))) return bundled;
   return compare(cur.version, bundledVersion) > 0 ? { dir, version: cur.version, source: 'update' } : bundled;
 }
 
 // unpack a verified .pak as <version>, make it current, keep the one before it, drop the rest
-function install({ userData, version, buf, sha256 }) {
+function install({ userData, version, buf, sha256, archon = false }) {
   if (!VERSION.test(version || '')) throw new Error('bad_version');
   if (sha256 && pak.sha256(buf) !== sha256) throw new Error('checksum');
   const base = root(userData);
@@ -54,6 +62,7 @@ function install({ userData, version, buf, sha256 }) {
   const tmp = path.join(base, `${version}.part-${process.pid}-${Date.now()}`);
   try {
     pak.unpack(buf, tmp);
+    if (archon && !hasArchon(tmp)) throw new Error('incompatible_launcher');
     fs.writeFileSync(path.join(tmp, MARK), JSON.stringify({ version, at: new Date().toISOString() }));
     fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(tmp, dir);
@@ -95,4 +104,4 @@ function shellId(electronDir, electronVersion) {
   return h.digest('hex').slice(0, 16);
 }
 
-module.exports = { root, resolve, install, prune, intact, shellId, MARK };
+module.exports = { root, resolve, install, prune, intact, hasArchon, shellId, MARK };

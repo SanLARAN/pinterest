@@ -160,18 +160,18 @@ test('the Windows build packs every file the shell needs', () => {
   assert.match(pkg.main, /^electron\/main\.cjs$/, 'and the app entry is the shell');
 });
 
-test('the Windows build is a portable x64 exe with the game\'s own icon', () => {
+test('the Windows build is a portable x64 exe with the Archon icon', () => {
   assert.match(builder, /target: portable/);
   assert.match(builder, /arch: \[x64\]/);
-  assert.match(builder, /icon: electron\/assets\/icon\.png/);
+  assert.match(builder, /icon: electron\/assets\/archon\.png/);
   assert.match(builder, /requestExecutionLevel: user/, 'no admin rights');
   assert.match(builder, /electronVersion: 45\.0\.0/);
   assert.match(builder, /- dist\/\*\*/, 'the web build rides inside the app');
   // the icon is a real PNG, and a big one: Windows scales it down, never up
-  const icon = readFileSync(new URL('../electron/assets/icon.png', import.meta.url));
+  const icon = readFileSync(new URL('../electron/assets/archon.png', import.meta.url));
   assert.equal(icon.subarray(1, 4).toString('ascii'), 'PNG');
   const w = icon.readUInt32BE(16), h = icon.readUInt32BE(20);
-  assert.equal(w, 512); assert.equal(h, 512);
+  assert.ok(w >= 512); assert.equal(h, w);
   assert.ok(existsSync(new URL('../electron/assets/icon.png', import.meta.url)));
   assert.ok(statSync(new URL('../electron/main.cjs', import.meta.url)).size > 2000);
 });

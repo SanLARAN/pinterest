@@ -7,7 +7,24 @@ const KEY = 'hush.news.v1';
 // newest first. date: YYYY-MM-DD
 export const NEWS = [
   {
-    v:'5.0m',date:'2026-12-17',
+    v:'5.0n',date:'2026-12-17',major:true,art:'morph',summary:'lnShort',
+    ru:{title:'BIO HAZARD',items:[
+      'В PvP монстр осыпается на землю и собирается в новом облике. Прислушайся к треску. У тебя есть полторы секунды, пока он не может атаковать.',
+      'Слушатель чует людей, Ползун бросается вперёд, Крикун замедляет воем. У каждого приёма своя перезарядка. Заполненная иконка означает готовность.',
+      'Люди выходят в лес с пустыми руками. В ящиках ищи вспышку, стимулятор или сканер. Нажми E, чтобы забрать предмет, и пробел, чтобы использовать. Место есть только для одного.',
+      'Через пять секунд после ремонта генератор снова уязвим. Реши, кто останется у рубильника, а кто пойдёт за припасами.',
+      'В главном меню загорелась вывеска BIO HAZARD. На Windows в Archon можно войти через Logify и добавить в библиотеку другие установленные игры.',
+    ]},
+    en:{title:'BIO HAZARD',items:[
+      'In PvP, monsters fall to the ground in pieces and return in another form. Listen for the crack. You have a second and a half before they can attack.',
+      'The Listener senses people, the Crawler lunges, and the Howler slows the crew. Each move recharges separately. A full icon means it is ready.',
+      'Humans enter the forest empty-handed. Find a flash, stimulant or scanner in a case. Press E to take it and Space to use it. You only have room for one.',
+      'Generators are vulnerable five seconds after repair. Decide who stays by the switch and who looks for supplies.',
+      'A BIO HAZARD sign lights up the main menu. On Windows, sign in to Archon with Logify and add installed games to your library.',
+    ]},
+  },
+  {
+    v:'5.0m',date:'2026-12-17',art:'radio',
     ru:{title:'Magnum Opus · Последний сигнал',items:[
       'История или PvP. В лесхозе от двух до четырёх игроков делятся на людей и монстров. Хозяин комнаты может поменять стороны перед стартом.',
       'Люди удерживают сеть. Монстры ломают генераторы и меняют облик. Слушатель выслеживает, Ползун бросается вперёд, Крикун замедляет воем.',

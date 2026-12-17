@@ -11,7 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { MANIFEST_URL, cleanManifest, plan } = require('./update.cjs');
+const { MANIFEST_URL, cleanManifest, plan, isNewer } = require('./update.cjs');
 const content = require('./content.cjs');
 
 function fileSha(file) {
@@ -19,8 +19,8 @@ function fileSha(file) {
 }
 
 class Updater {
-  constructor({ net, userData, bundledDir, bundledVersion, shellId, mode = 'dev', manifestUrl = MANIFEST_URL, emit = () => {} }) {
-    Object.assign(this, { net, userData, bundledDir, bundledVersion, shellId, mode, manifestUrl, emit });
+  constructor({ net, userData, bundledDir, bundledVersion, shellId, archon = false, mode = 'dev', manifestUrl = MANIFEST_URL, emit = () => {} }) {
+    Object.assign(this, { net, userData, bundledDir, bundledVersion, shellId, archon, mode, manifestUrl, emit });
     this.manifest = null;
     this.shellFile = null;
     this.busy = null;
@@ -41,7 +41,7 @@ class Updater {
   }
 
   current() {
-    return content.resolve({ userData: this.userData, bundledDir: this.bundledDir, bundledVersion: this.bundledVersion });
+    return content.resolve({ archon: this.archon, userData: this.userData, bundledDir: this.bundledDir, bundledVersion: this.bundledVersion });
   }
 
   snapshot() {
@@ -75,11 +75,15 @@ class Updater {
       return this.set({ phase: 'offline', error: String(e.message || e), checkedAt: Date.now() });
     }
     if (!m) return this.set({ phase: 'offline', error: 'no_manifest', checkedAt: Date.now() });
+    if (this.archon && m.archon !== 1) {
+      return this.set({ phase: 'incompatible', progress: 0, checkedAt: Date.now() });
+    }
     this.manifest = m;
     const cur = this.current();
     const p = plan(m, { gameVersion: cur.version, shellId: this.shellId, mode: this.mode });
     this.set({ latest: m.version, latestGame: m.game, checkedAt: Date.now(), game: cur.version, source: cur.source });
-    if (p.shell && !['downloading', 'ready'].includes(this.state.shell.phase)) this.fetchShell(p.shell); // in the background
+    const newerShell = !this.archon || (m.shell.version && isNewer(m.shell.version, this.bundledVersion));
+    if (p.shell && newerShell && !['downloading', 'ready'].includes(this.state.shell.phase)) this.fetchShell(p.shell);
     if (!p.game) return this.set({ phase: 'latest', progress: 0 });
     return this.fetchGame(m);
   }
@@ -103,7 +107,7 @@ class Updater {
         expected: m.pak.size, maxBytes: m.pak.size + 4096, onProgress: (p) => this.set({ progress: p }),
       });
       if (r.sha256 !== m.pak.sha256) throw new Error('checksum');
-      content.install({ userData: this.userData, version: m.version, buf: fs.readFileSync(r.file), sha256: m.pak.sha256 });
+      content.install({ archon: this.archon, userData: this.userData, version: m.version, buf: fs.readFileSync(r.file), sha256: m.pak.sha256 });
       const cur = this.current();
       return this.set({ phase: 'ready', progress: 1, game: cur.version, source: cur.source, error: '' });
     } catch (e) {

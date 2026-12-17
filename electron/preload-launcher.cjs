@@ -12,9 +12,12 @@ contextBridge.exposeInMainWorld('hushLauncher', {
     return () => ipcRenderer.removeListener('hush:ln:state', h);
   },
   play: (force) => ipcRenderer.invoke('hush:ln:play', !!force),
+  friends: () => ipcRenderer.invoke('hush:ln:friends'),
   retry: () => ipcRenderer.invoke('hush:ln:retry'),
   applyShell: () => ipcRenderer.invoke('hush:ln:shell'),
   prefs: () => ipcRenderer.invoke('hush:ln:prefs'),
+  logify: (action) => ipcRenderer.invoke('hush:ln:logify', action),
+  library: (action, id) => ipcRenderer.invoke('hush:ln:library', action, id),
   setPref: (key, value) => ipcRenderer.invoke('hush:ln:pref', key, value),
   open: (what) => ipcRenderer.invoke('hush:ln:open', what),
   win: (action) => ipcRenderer.invoke('hush:ln:win', action),
