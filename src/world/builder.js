@@ -19,6 +19,8 @@ export const KIND = {
   SHARD: 11,
   TRAIL: 54, TRAIL_GRASS: 55, TRAIL_RUT: 56,
   BIRCH: 57,
+  FILAMENT: 60,
+  CANOPY: 59, // replaced by individual boughs in the near field
   CROWN: 58, // foliage moved by wind, shaded as LEAF
 };
 
@@ -146,6 +148,15 @@ export class MeshBuilder {
     const capBottom = !!opts.capBottom;
     const ringEdges = opts.ringEdges !== false;
     const y1 = y0 + h;
+    // A three-sided cap is one triangle. A centre fan would triple it.
+    if (segs===3 && opts.singleCap) {
+      const corners=(r,y)=>[0,1,2].map(j=>{
+        const a=phase+j*Math.PI*2/3;
+        return [r*Math.cos(a),y,r*Math.sin(a)];
+      });
+      if(capTop) this.tri(...corners(r1,y1).reverse(),kind);
+      if(capBottom) this.tri(...corners(r0,y0),kind);
+    }
     for (let i = 0; i < segs; i++) {
       const a0 = phase + (i / segs) * Math.PI * 2;
       const a1 = phase + ((i + 1) / segs) * Math.PI * 2;
@@ -154,6 +165,7 @@ export class MeshBuilder {
       const q0 = [c0 * r1, y1, s0 * r1], q1 = [c1 * r1, y1, s1 * r1];
       // (p1, p0, q0, q1) is CCW from outside
       this.quad(p1, p0, q0, q1, kind, ringEdges ? 0 : 1 | 4);
+      if (segs===3 && opts.singleCap) continue;
       if (capTop) this.tri([0, y1, 0], q1, q0, kind, 5);
       if (capBottom) this.tri([0, y0, 0], p0, p1, kind, 5);
     }
@@ -240,7 +252,7 @@ export class MeshBuilder {
   }
 
   // Thin limb between two local points (4-sided tapered prism).
-  limb(from, to, r0, r1, kind = this.kind, segs = 4) {
+  limb(from, to, r0, r1, kind = this.kind, segs = 4, singleCap = false) {
     const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
     const len = Math.hypot(dx, dy, dz) || 1e-4;
     const saved = this.m.clone();
@@ -249,7 +261,7 @@ export class MeshBuilder {
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     const local = new THREE.Matrix4().compose(new THREE.Vector3(from[0], from[1], from[2]), q, new THREE.Vector3(1, 1, 1));
     this.m.multiply(local);
-    this.cylinder(segs, r0, r1, len, kind, { capTop: true, capBottom: true, phase: Math.PI / segs });
+    this.cylinder(segs, r0, r1, len, kind, { capTop: true, capBottom: true, phase: Math.PI / segs, singleCap });
     this.m.copy(saved);
     this.flip = savedFlip;
   }

@@ -648,11 +648,26 @@ export class AudioEngine {
     this._noiseBurst(t0, { f: 7000, q: 1, a: 0.01, d: 0.5, gain: 0.08, type: 'highpass' });
   }
 
-  footstep(intensity = 0.5, dest = null) {
+  footstep(intensity = 0.5, dest = null, surface = null) {
     if (!this.ready) return;
     const t = this.now;
     const o = dest || this.sfx;
-    const f = 650 + Math.random() * 700;
+    const k = .82 + Math.random()*.36;
+    const accent = (delay,f,d,gain,q=1.6) => this._noiseBurst(t+delay, { f:f*k, q, a:.003, d, gain:gain*intensity, dest:o });
+    if (surface === 'gravel') {
+      for (let i=0;i<4;i++) accent(.024*i,2150+Math.random()*2400,.038,.23-i*.035,3);
+    } else if (surface === 'needles') {
+      accent(.01,3600,.08,.19);
+      accent(.063,5450,.09,.11);
+    } else if (surface === 'puddle' || surface === 'mud') {
+      accent(.02,410,.13,.31);
+      accent(.09,1120,.1,.19,3.8);
+      if (surface === 'puddle') accent(.012,3900,.22,.23,.7);
+    } else if (surface === 'concrete' || surface === 'plank') {
+      this._tone(t,{f:surface==='plank'?222:164,fEnd:104,a:.001,d:.11,gain:.21*intensity,dest:o});
+      accent(.002,2180,.035,.28);
+    }
+    const f = (surface==='mud' || surface==='moss' ? 510 : 950)*k;
     this._noiseBurst(t, { f, q: 0.9, a: 0.002, d: 0.06 + intensity * 0.06, gain: 0.12 + intensity * 0.3, dest: o });
     this._noiseBurst(t + 0.02, { f: f * 2.4, q: 2, a: 0.004, d: 0.05, gain: 0.04 + intensity * 0.08, dest: o });
     if (intensity > 0.6) this._tone(t, { f: 95, fEnd: 55, a: 0.002, d: 0.08, gain: 0.25 * intensity, dest: o });
@@ -847,13 +862,13 @@ export class AudioEngine {
 
   // ---------- co-op: your friends in the forest ----------
   // a teammate's footstep, from where they walk
-  mateStep(x, y, z, intensity = 0.4, waterDepth = 0, brush = 0, dry = false) {
+  mateStep(x, y, z, intensity = 0.4, waterDepth = 0, brush = 0, dry = false, surface = null) {
     if (!this.ready) return;
     const pn = this._panner(x, y, z, 2.5, 1.3);
     pn.connect(this.sfx);
     // (3.0k) a friend wading sounds like a friend wading, not like a friend on peat
     if (waterDepth > 0) this.wade(intensity * 0.9, waterDepth, pn);
-    else this.footstep(intensity * 0.8, pn);
+    else this.footstep(intensity * 0.8, pn, surface);
     if (brush > 0.08) this.rustle(brush, intensity, dry, pn); // (4.0) ...and one in a bush, like one in a bush
   }
 

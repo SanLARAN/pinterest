@@ -244,7 +244,21 @@ void main() {
   float st = hash13(floor(vWorld * uNoise * 1.7));
   float lum = dot(light, vec3(0.3, 0.5, 0.2));
 
+  // A swinging tungsten pool crosses the cold spill from the side door.
+  // Dressing-room materials keep the neutral inspection lighting.
+  vec2 ground=vWorld.xz-uBulb.xyz.xz;
+  float desk=exp(-dot(ground,ground)*.44);
+  vec3 spill=vec3(.21,.56,.81)*(.14+.46*rim)*(.43+.57*smoothstep(-1.6,2.,vWorld.y));
+  light=mix(light,light*vec3(.77,.74,.72)+spill+desk*vec3(.75,.29,.07)*uBulb.w*occ,1.-uNeutral);
   vec3 col = base * light * (.94 + .06 * st);
+  if(k==19 && N.y>.82 && uDetail>.01) {
+    vec4 printInk=textureLod(uPrint,vWorld.xz*.52,1.);
+    float oil=smoothstep(.44,.67,printInk.r+.13*printInk.b);
+    vec3 bounced=reflect(-V,normalize(N+.045*vec3(printInk.r-.5,0.,printInk.b-.5)));
+    float streak=pow(max(0.,dot(bounced,normalize(uBulb.xyz-vWorld))),18.);
+    float skylight=pow(max(0.,dot(bounced,normalize(uWin.xyz-vWorld))),7.);
+    col+=oil*occ*(1.-uNeutral)*(streak*vec3(.54,.24,.065)*uBulb.w+skylight*vec3(.07,.24,.34));
+  }
   if (coat > 0. && uDetail > .0) {
     // Reflections of the two overhead lamps and the long, cold skylight in
     // the clearcoat. Tinted metal at normal incidence, white at grazing angles.
@@ -288,6 +302,18 @@ void main() {
     // (4.2) tinted: darker, and you see less of what is behind it (the reflections stay)
     a = mix(a, 0.5 + 0.45 * pow(1.0 - facing, 1.5) + spec * 0.35, uTint);
     col = mix(col, vec3(0.02, 0.025, 0.03) + spec * vec3(1.0, 0.9, 0.75) * 0.5, uTint * 0.85);
+  }
+  if (uDesk.w>.01 && uNeutral<.4) {
+    vec3 lamp=uDesk.xyz;
+    vec3 delta=vWorld-lamp;
+    float distanceToLamp=length(delta);
+    float beam=smoothstep(.57,.98,-delta.y/max(.0001,distanceToLamp));
+    vec3 tungsten=vec3(1.,.51,.19)*uDesk.w;
+    col+=base*tungsten*(.27+beam*3.4)*exp(-1.7*distanceToLamp)*max(.25,dot(N,normalize(-delta)));
+    // A small halo stops on the first visible surface.
+    float travel=clamp(dot(lamp-uCam,-V),0.,length(toCam));
+    float off=length(uCam-V*travel-lamp);
+    col+=tungsten*(.24*exp(-off*5.2)+.55*exp(-off*22.));
   }
   gl_FragColor = vec4(col * uFade, clamp(a, 0.0, 1.0));
 }
@@ -1534,12 +1560,12 @@ export class Garage {
     p.uRed.value = 0;
     p.uWhite.value = 0;
     p.uDanger.value = 0;
-    p.uGrain.value = 0.055;
+    p.uGrain.value = 0.029;
     p.uShockAmp.value = 0;
     p.uFade.value = this.fade * this.fade;
-    p.uWarm.value = this.view==='dressing'?0:0.42;
+    p.uWarm.value = this.view==='dressing'?0:0.18;
     p.uFlicker.value = this.flicker || 0;
-    p.uAsh.value = 0.28;
+    p.uAsh.value = 0.12;
     this.u.uCam.value.copy(this.camera.position);
     this.post.u.uTime.value = this.t;
     this.renderer.info.reset();

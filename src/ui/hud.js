@@ -7,6 +7,8 @@
 //  - a hairline at the very top of the screen fills in five steps, one per running generator
 //  - near something you can use: a short prompt under the dot, progress as a ring around it
 // Only touches the DOM when values actually change.
+import { Lens } from './lens.js';
+import { settings } from '../core/storage.js';
 import { t } from '../core/i18n.js';
 import { CFG } from '../core/config.js';
 
@@ -28,6 +30,7 @@ const ringR = (u) => RING_MIN + RING_SPAN * Math.min(1.12, Math.max(0, u));
 export class HUD {
   constructor() {
     this.el = $('hud');
+    this.lens = new Lens($('lens'));
     this.dawn = $('dawnFill');
     this.peekEl = $('peek');
     this.peekTime = $('peekTime');
@@ -87,6 +90,7 @@ export class HUD {
   show(on) {
     this.el.classList.toggle('hidden', !on);
     if (!on) {
+      this.lens.clear();
       document.body.classList.remove('can-use', 'morning', 'note-open', 'can-carry', 'has-glow', 'carrying', 'holding', 'in-car');
       this.noteOpen = false;
       this.noteEl?.classList.remove('show');
@@ -117,6 +121,7 @@ export class HUD {
 
   update(g, dt, peekHeld = false) {
     this.clock += dt;
+    this.lens.update(dt,!!g.player.swimming,settings.scares==='reduced');
     const night = g.state !== 'morning' && g.state !== 'dusk';
     // hairline: one fifth per running generator
     const gens = g.objectives.count;
@@ -218,6 +223,7 @@ export class HUD {
     if (this.cache.useP !== pv) {
       this.cache.useP = pv;
       const C = 2 * Math.PI * 13;
+      this.useEl.style.setProperty('--done',pv);
       this.useRing.style.strokeDasharray = `${(C * pr).toFixed(2)} ${C.toFixed(2)}`;
       this.useRing.style.opacity = pr > 0.001 ? '1' : '0';
     }

@@ -34,6 +34,7 @@
     <!-- HUD: almost nothing. the dark is the interface. -->
     <div id="bars"><i></i><i></i></div>
     <div id="hud" class="hidden">
+      <canvas id="lens" aria-hidden="true" hidden></canvas>
       <div id="dawnLine"><i id="dawnFill"></i></div>
       <div id="peek">
         <div id="peekTime">00:00</div>
@@ -47,6 +48,7 @@
       </button>
       <div id="crosshair">
         <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <path class="bearing" d="M-21 0h5m32 0h5M0 -21v5M-14 -14l2 2m24 0 2 -2"/>
           <circle id="screamRing" r="30" />
           <circle id="noiseRing" r="7" />
           <circle id="useRing" r="13" transform="rotate(-90)" />
@@ -63,7 +65,7 @@
       </div>
       <div id="alert"></div>
       <div id="popups"></div>
-      <div id="use"></div>
+      <div id="use" role="status"></div>
       <div id="pulse"></div>
       <div id="hint"></div>
       <div id="intro"></div>
@@ -107,6 +109,9 @@
       <div class="menu-wrap">
         <div class="title-block">
           <h1 class="title" id="titleText" data-text="ТИШЕ">ТИШЕ</h1>
+          <svg class="signal" viewBox="0 0 265 22" fill="none" stroke="currentColor" aria-hidden="true">
+            <path d="M0 11h34l2 -3 2 6 3 -5 2 2h13m6 0h46l2 -3 2 6 3 -8 2 8 3 -12 3 19 3 -16 3 12 3 -9 3 5 2 -3 3 1h16m6 0h47l2 -2 2 4 2 -2h32m5 0h12"/>
+          </svg>
           <div class="tagline" data-i18n="tagline"></div>
           <div class="menu-shift" data-i18n="homeNight"></div>
         </div>

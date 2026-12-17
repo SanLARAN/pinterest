@@ -118,7 +118,10 @@ vec3 fogLight(vec3 dir,float stop,float jitter,vec4 bulb,vec4 tint,vec4 cone) {
     float beam = cone.w>0. ? smoothstep(cone.w,mix(cone.w,1.,.48),dot(cone.xyz,v)/d) : 1.;
     float k = max(0.,1.-d/bulb.w);
     float visibility = shTap(v,tint.w,bulb.w,d-.04);
-    total += visibility * k*k * beam * smoothstep(.16,1.12,t) / (1. + d*d*.32);
+    // Layers drift through the light volume. Keep the shadow test on every tap.
+    vec3 fogP = bulb.xyz+v;
+    float density = 1.+.29*sin(1.35*fogP.x+.43*fogP.z+uTime*.42)*cos(fogP.y*2.-uTime*.22);
+    total += density * visibility * k*k * beam * smoothstep(.16,1.12,t) / (1. + d*d*.32);
   }
   return tint.rgb * (total*delta);
 }
@@ -197,6 +200,40 @@ float eyeZ(vec2 uv) {
   float z = textureLod(tDepth,uv,0.).r;
   return uContact.x*uContact.y / mix(uContact.y,uContact.x,z);
 }
+uniform vec2 uLens;
+uniform vec3 uUp;
+// Project a ray above the puddle into the already lit scene. Stop at
+// discontinuities and fade at the border, leaving the sky lobe intact.
+vec3 poolReflection(vec2 st, vec3 base, float coat) {
+  float z = eyeZ(st);
+  vec3 p = vec3((2.*st-1.)/uLens,-1.)*z;
+  vec3 ray = reflect(normalize(p),uUp);
+  float t = .095;
+  for (int i=0;i<17;i++) {
+    vec3 q = p+ray*t;
+    if (q.z>-.06) break;
+    vec2 uv = .5-.5*q.xy*uLens/q.z;
+    vec2 rim = min(uv,1.-uv);
+    float border = min(rim.x,rim.y);
+    if (border<=0.) break;
+    float d = -q.z-eyeZ(uv);
+    if (d>=.0) {
+      float valid = (1.-smoothstep(.11,.25+t*.32,d))*smoothstep(.0,.075,border);
+      float lo=t/1.39, hi=t;
+      for (int j=0;j<3;j++) {
+        float mid = (lo+hi)*.5;
+        vec3 m = p+ray*mid;
+        vec2 sampleUV = .5-.5*m.xy*uLens/m.z;
+        if (-m.z>eyeZ(sampleUV)) { hi=mid; uv=sampleUV; }
+        else lo=mid;
+      }
+      vec3 scene = textureLod(tScene,uv,0.).rgb;
+      return mix(base,scene*vec3(.73,.84,.94),valid*coat*smoothstep(.09,.39,t));
+    }
+    t *= 1.39;
+  }
+  return base;
+}
 float horizon(vec2 uv, vec2 off, float z, float r) {
   vec2 d = z - vec2(eyeZ(uv+off),eyeZ(uv-off));
   vec2 slope = d * inversesqrt(d*d + vec2(r*r));
@@ -273,6 +310,7 @@ void main() {
   col.g = s0.g;
   col.b = ab < 0.00001 ? s0.b : sceneSample(uv - rd * ab).b;
   float ashK = clamp(s0.a, 0.0, 1.0); // the scene marks what a lamp lights in its own colours (alpha → 0)
+  if (s0.a < -.012 && uLens.x>0.) col = poolReflection(uv,col,-s0.a);
   if (uContact.w > .001) col *= contact(uv);
   vec3 bl = texture2D(tBloom, uv).rgb;
   col += bl * uBloom * uUserBloom;
@@ -296,7 +334,7 @@ void main() {
   // the forest is ash; only blood (and amber) keeps its colour
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   float redness = clamp((col.r - col.b) * 2.2 - 0.08, 0.0, 1.0);
-  vec3 ash = vec3(lum) * vec3(0.9, 0.98, 1.05);
+  vec3 ash = vec3(lum) * mix(vec3(.82,.95,1.08),vec3(.5,1.06,1.27),smoothstep(.01,.38,col.b-col.r));
   col = mix(col, mix(ash, col, redness), uAsh * ashK);
   col = mix(col, col * vec3(1.06, 0.98, 0.9), uWarm);
 
@@ -386,6 +424,8 @@ export class Post {
     // (4.0) the morning's light shafts: the scene's depth (to know how far each ray goes) and a half-size target
     this.rtScene.depthTexture = new THREE.DepthTexture(4, 4);
     this.comp.uniforms.tDepth = { value: this.rtScene.depthTexture };
+    this.comp.uniforms.uLens = { value: new THREE.Vector2() };
+    this.comp.uniforms.uUp = { value: new THREE.Vector3() };
     this.comp.uniforms.uContact = { value: new THREE.Vector4() };
     this.rtRays = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     const pair = () => ({ value: [new THREE.Vector4(),new THREE.Vector4()] });
@@ -477,7 +517,7 @@ export class Post {
         if (kind) cone.set(0,0,0,0);
         else cone.copy(shared.uGlowD.value[i]);
         const c = shared.uGlowC.value[i];
-        const k = L.w*fade*(kind ? .043 : cone.w > 0 ? .032 : .018);
+        const k = L.w*fade*(kind ? .064 : cone.w > 0 ? .032 : .018);
         u.uScatter.value[kind].set(kind ? k : k*c.x, kind ? .69*k : k*c.y, kind ? .35*k : k*c.z, kind ? GLOW_SLOTS+i : i);
         active = true;
       }
@@ -495,8 +535,14 @@ export class Post {
     // Reuse the depth attachment (no extra render target or pass). Skip this
     // on low, with shadows off, and in the ink-black sonar view.
     const contact = this.raysOn && camera.isPerspectiveCamera ? Math.min(1,this.u.uWarm.value*3) : 0;
-    if (contact > 0) this.u.uContact.value.set(camera.near, camera.far, 2 / (this.h * camera.projectionMatrix.elements[5]), contact);
-    else this.u.uContact.value.w = 0;
+    this.u.uLens.value.set(0,0);
+    this.u.uContact.value.w = 0;
+    if (this.raysOn && camera.isPerspectiveCamera) {
+      const m = camera.projectionMatrix.elements;
+      this.u.uContact.value.set(camera.near,camera.far,2/(this.h*m[5]),contact);
+      this.u.uLens.value.set(m[0],m[5]);
+      this.u.uUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+    }
     const local = nightAir && this.raysOn && shared.uDawn.value <= .001 && this._nightLights(camera.position);
     this.u.uRays.value = local ? -1 : rays;
     if (local || rays > 0.001) {

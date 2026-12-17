@@ -1,5 +1,6 @@
 // First-person controller: a body with weight (4.0) — momentum, a jump with a heavy fall, a landing the knees
 // and the eyes feel — stamina, footsteps, bumps into trees.
+import { GROUND } from '../world/footing.js';
 import { CFG } from '../core/config.js';
 import { speedScale, stepOf, swimming, waterOf } from './water.js';
 import { clamp, damp } from '../core/rng.js';
@@ -55,6 +56,7 @@ export class Player {
     this.bobAmp = 0;
     this.crouching = false;
     this.sprinting = false;
+    this.surface = null;
     this.swimming = false;
     this.swimPhase = 0;
     this.bumpCD = 0;
@@ -134,35 +136,46 @@ export class Player {
 
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sin, -cos), right = (cos, -sin)
+    const onSoil = this.world.footing && !this.swimming && !this.col && wetScale === 1;
+    this.surface = onSoil ? (this.floorY != null ? 'plank' : this.world.footing.at(this.x,this.z)) : null;
+    const floor = this.grounded && GROUND[this.surface];
+    if (floor && mag > .01) {
+      // The requested speed is along the slope. A climb costs additional effort.
+      let slope = 0;
+      if (this.floorY == null) {
+        const h = this.world.terrain;
+        const x = this.x + .55*(-sy*my+cy*mx)/mag;
+        const z = this.z + .55*(-cy*my-sy*mx)/mag;
+        slope = clamp((h.height(x,z)-h.height(this.x,this.z))/.55,-.65,.65);
+      }
+      target *= floor.pace * (1-.32*slope)/Math.sqrt(1+slope*slope);
+    }
     const wx = (-sy * my + cy * mx) * target;
     const wz = (-cy * my - sy * mx) * target;
     // (4.0) weight: getting going takes a moment, turning round is braking first, and in the air you only steer —
     // let go of the keys up there and you carry on where you were going (only the air slows you, a little)
     const against = this.vx * wx + this.vz * wz < 0;
     const accel = this.swimming ? 3.6 : !this.grounded ? (mag > 0.01 ? P.airAccel : P.airDrag) : mag > 0.01 && !against ? P.accel : P.decel;
-    this.vx = damp(this.vx, wx, accel, dt);
-    this.vz = damp(this.vz, wz, accel, dt);
+    const grip = floor ? floor.grip * (heavy ? .87 : 1) : 1;
+    this.vx = damp(this.vx, wx, accel * grip, dt);
+    this.vz = damp(this.vz, wz, accel * grip, dt);
 
     const ox = this.x, oz = this.z;
-    const pos = { x: this.x + this.vx * dt, z: this.z + this.vz * dt };
-    const hit = (this.col || this.world.col).resolve(pos, P.radius);
+    // Resolve short moves in sequence, including the tangent left by the last hit.
+    const pos = { x: ox, z: oz };
+    const slices = Math.max(1, Math.ceil(Math.hypot(this.vx,this.vz)*dt/(P.radius*.76)));
+    const col = this.col || this.world.col;
+    this.bumpCD -= dt;
+    for (let i=0; i<slices; ++i) {
+      pos.x += this.vx*dt/slices;
+      pos.z += this.vz*dt/slices;
+      const hit = col.resolve(pos, P.radius);
+      if (!hit.hit) continue;
+      this._slide(pos,hit,ev,P.radius);
+    }
     const w = this.world.wall;
     pos.x = clamp(pos.x, -w, w);
     pos.z = clamp(pos.z, -w, w);
-    this.bumpCD -= dt;
-    if (hit.hit) {
-      const into = -(this.vx * hit.nx + this.vz * hit.nz);
-      if (into > 1.9 && this.bumpCD <= 0 && hit.kind !== 4) {
-        ev.bump = { nx: hit.nx, nz: hit.nz, x: pos.x - hit.nx * P.radius, z: pos.z - hit.nz * P.radius, strength: Math.min(1, into / 5) };
-        this.bumpCD = 0.7;
-      }
-      // kill velocity into the obstacle so we slide
-      const vn = this.vx * hit.nx + this.vz * hit.nz;
-      if (vn < 0) {
-        this.vx -= vn * hit.nx;
-        this.vz -= vn * hit.nz;
-      }
-    }
     this.x = pos.x;
     this.z = pos.z;
     const moved = Math.hypot(this.x - ox, this.z - oz);
@@ -227,6 +240,7 @@ export class Player {
           intensity = this.crouching ? 0.35 : 0.62;
           ev.step = { loud, mode: 'walk', intensity, heavy: true };
         } else ev.step = { loud, mode, intensity };
+        const bootNoise=ev.step.loud;
         // (4.0) through a bush: a rustle on top of the step (and dry brushwood cracks) — even crouched, a little
         if (this.brush > 0.08) {
           const U = CFG.UNDERGROWTH;
@@ -244,6 +258,12 @@ export class Player {
           ev.step.depth = g.depth || 0;
           if (g.water) ev.step.intensity = Math.max(0.5, intensity);
           if (g.plank) ev.step.intensity = Math.max(0.35, intensity);
+        } else if (this.surface) {
+          const type = this.floorY != null ? 'plank' : this.world.footing.at(this.x,this.z);
+          ev.step.surface = this.surface = type;
+          ev.step.plank = type === 'plank';
+          // Scale only the boot. A dry twig breaking over it has its own level.
+          ev.step.groundNoise = bootNoise * (GROUND[type].noise-1);
         }
       }
     } else {
@@ -263,6 +283,19 @@ export class Player {
     this.roll = damp(this.roll, Math.sin(this.bobPhase) * bobAmp * 0.35 - vR * 0.0042, 10, dt);
     this._eyes(dt, sy, cy);
     return ev;
+  }
+
+  // Project the velocity onto the contact tangent and report at most one impact.
+  _slide(pos, hit, ev, radius) {
+    const { nx, nz } = hit;
+    const into = -(this.vx*nx + this.vz*nz);
+    if (into <= 0) return;
+    if (into > 1.9 && this.bumpCD <= 0 && hit.kind !== 4) {
+      ev.bump = { nx, nz, x: pos.x - nx*radius, z: pos.z - nz*radius, strength: Math.min(1, into/5) };
+      this.bumpCD = .7;
+    }
+    this.vx += into*nx;
+    this.vz += into*nz;
   }
 
   // (4.0) the vertical: a jump (V, buffered, with a little grace off an edge), a fall when the ground drops away

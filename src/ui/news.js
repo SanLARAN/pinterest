@@ -7,6 +7,21 @@ const KEY = 'hush.news.v1';
 // newest first. date: YYYY-MM-DD
 export const NEWS = [
   {
+    v:'5.0k',date:'2026-12-17',
+    ru:{title:'Magnum Opus · Мокрый след',items:[
+      'Сойди на мох, если хочешь пройти тихо. На щебне шаг разносится дальше. На мокрой земле закладывай место для остановки.',
+      'Трава пригибается под ногами. В луже под лампой можно поймать отражение. Утром посмотри, как с берёз слетают листья.',
+      'В темноте за первой волной бежит вторая. Свет выхватывает рога Слушателя, скулы Ползуна и рёбра Ревуна.',
+      'На столе в гараже горит лампа. При ремонте виден ход работы, от стартера летят искры. После заплыва с лица ещё стекает вода.',
+    ]},
+    en:{title:'Magnum Opus · Wet Tracks',items:[
+      'Step onto moss to move quietly. Gravel carries the sound further. Give yourself room to stop on wet ground.',
+      'Grass bends around your boots. Look for reflections in puddles under a work light and watch birch leaves spiral down in the morning fog.',
+      'A second wave follows the first. In the light, watch for the Listener’s antlers, the Crawler’s cheekbones and the Howler’s ribs.',
+      'A desk lamp lights the garage book. Watch your repair progress and the sparks at the generator. Water trickles down your face after a swim.',
+    ]},
+  },
+  {
     v:'5.0i',date:'2026-12-17',
     ru:{title:'Magnum Opus · По следам',items:[
       'Посмотри вниз на бегу. Ботинки перекатываются с пятки на носок, а после прыжка ноги пружинят. В воде напарник гребёт по очереди каждой рукой.',

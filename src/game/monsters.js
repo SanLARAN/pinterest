@@ -1,7 +1,8 @@
 // Monsters: procedural low-poly rigs + noise-driven AI.
-// They are never rendered directly — only as echo afterimages when a wave reaches them.
+// They are never rendered directly РІР‚вЂќ only as echo afterimages when a wave reaches them.
 import * as THREE from 'three';
 import { MeshBuilder, KIND } from '../world/builder.js';
+import { crania } from './crania.js';
 import { CFG } from '../core/config.js';
 import { clamp, angleDiff, lerp, smoothstep } from '../core/rng.js';
 import { reachFoot, stridePoint } from './stride.js';
@@ -26,66 +27,49 @@ export function part(rig, n, build) {
   rig.parts.push({ node: n, arr: _b.toArrays() });
 }
 
+const normalCache = new WeakMap();
+function sculpt(rig, joint, [points, faces]) {
+  part(rig, joint, b => {
+    b.identity();
+    const vertices = [];
+    for (let j=0; j<points.length; j+=3) {
+      vertices.push([points[j]/10000,points[j+1]/10000,points[j+2]/10000]);
+    }
+    for (let j=0; j<faces.length; j+=4) {
+      const flags = faces[j+3];
+      b.tri(vertices[faces[j]],vertices[faces[j+1]],vertices[faces[j+2]],flags>>3,flags&7);
+    }
+  });
+  // Average only vertices connected in the Blender mesh. Touching ribs
+  // must not share a normal with the flesh behind them.
+  if (!normalCache.has(faces)) {
+    const indexed=new THREE.BufferGeometry();
+    indexed.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    indexed.setIndex(faces.filter((_,i)=>i%4!==3));
+    indexed.computeVertexNormals();
+    const normals=indexed.attributes.normal.array, flat=new Float32Array(indexed.index.count*3);
+    indexed.index.array.forEach((v,i)=>flat.set(normals.subarray(v*3,v*3+3),i*3));
+    normalCache.set(faces,flat);
+    indexed.dispose();
+  }
+  rig.parts[rig.parts.length-1].arr.smooth=normalCache.get(faces);
+}
+
 // ---------------- Listener: tall antlered thing ----------------
 export function buildListener() {
   const R = makeRig('listener');
   const N = (name, parent, x, y, z) => node(R, name, parent, x, y, z);
   const hips = N('hips', null, 0, 1.6, 0);
-  part(R, hips, (b) => { b.place(0, -0.04, 0); b.box(0.42, 0.22, 0.27, KIND.FLESH); });
+  sculpt(R, hips, crania.listenerPelvis);
   const spine = N('spine', hips, 0, 0.06, 0);
-  part(R, spine, (b) => {
-    b.identity();
-    b.taper(0.32, 0.22, 0.52, 0.3, 0.98, KIND.FLESH, 0.06);
-    // protruding vertebrae
-    for (let k = 0; k < 6; k++) {
-      b.place(0, 0.12 + k * 0.15, -0.13 - k * 0.006, -1.2, 0, 0);
-      b.cone(4, 0.035, 0.13, KIND.BONE);
-    }
-    // ribs
-    for (let k = 0; k < 4; k++) {
-      for (const s of [-1, 1]) {
-        b.identity();
-        b.limb([s * 0.05, 0.48 + k * 0.11, 0.15], [s * 0.27, 0.42 + k * 0.11, 0.05], 0.018, 0.012, KIND.BONE, 3);
-      }
-    }
-  });
+  sculpt(R, spine, crania.listenerChest);
   const chest = N('chest', spine, 0, 0.98, 0.06);
   const neck = N('neck', chest, 0, 0.0, 0.04);
   part(R, neck, (b) => { b.identity(); b.limb([0, 0, 0], [0, 0.3, 0.14], 0.075, 0.05, KIND.FLESH); });
   const head = N('head', neck, 0, 0.3, 0.14);
-  part(R, head, (b) => {
-    b.place(0, 0.0, -0.06, Math.PI / 2 + 0.2, 0, 0);
-    b.taper(0.25, 0.26, 0.08, 0.11, 0.56, KIND.BONE);
-    // cranium
-    b.place(0, 0.08, -0.06, 0, 0, 0);
-    b.rock(0.17, mulberry(3), KIND.BONE, 0.1, 1.0);
-    // antlers
-    b.identity();
-    for (const s of [-1, 1]) {
-      const A = [s * 0.08, 0.14, -0.08], B = [s * 0.3, 0.52, -0.2], C = [s * 0.42, 0.95, -0.12], D = [s * 0.62, 1.25, -0.25];
-      b.limb(A, B, 0.035, 0.028, KIND.BONE, 4);
-      b.limb(B, C, 0.028, 0.02, KIND.BONE, 4);
-      b.limb(C, D, 0.02, 0.008, KIND.BONE, 3);
-      b.limb(B, [s * 0.18, 0.78, 0.12], 0.02, 0.006, KIND.BONE, 3);
-      b.limb(C, [s * 0.25, 1.22, 0.02], 0.018, 0.005, KIND.BONE, 3);
-      b.limb(C, [s * 0.68, 0.98, 0.05], 0.016, 0.005, KIND.BONE, 3);
-      b.limb([s * 0.36, 0.7, -0.17], [s * 0.6, 0.66, -0.36], 0.016, 0.005, KIND.BONE, 3);
-    }
-    // eyes: deep and burning
-    b.place(-0.085, 0.07, 0.07); b.octa(0.032, 0.03, KIND.EYE);
-    b.place(0.085, 0.07, 0.07); b.octa(0.032, 0.03, KIND.EYE);
-  });
+  sculpt(R, head, crania.listenerHead);
   const jaw = N('jaw', head, 0, -0.06, -0.02);
-  part(R, jaw, (b) => {
-    b.place(0, 0, 0, Math.PI / 2 + 0.35, 0, 0);
-    b.taper(0.19, 0.08, 0.06, 0.04, 0.46, KIND.BONE);
-    for (let k = 0; k < 5; k++) {
-      for (const s of [-1, 1]) {
-        b.place(s * (0.07 - k * 0.01), 0.02 - k * 0.03, 0.1 + k * 0.07, 0, 0, 0);
-        b.cone(3, 0.014, 0.06, KIND.BONE);
-      }
-    }
-  });
+  sculpt(R, jaw, crania.listenerJaw);
   for (const s of [-1, 1]) {
     const side = s < 0 ? 'L' : 'R';
     const sh = N('shoulder' + side, chest, s * 0.27, -0.04, 0);
@@ -130,8 +114,8 @@ export function buildCrawler() {
       b.place(0.025, y + 0.04, z, 0.1, 0, (k % 2 ? 1 : -1) * 0.14); b.box(0.11, 0.09, 0.11, KIND.BONE);
       for (const s of [-1, 1]) {
         b.identity();
-        b.limb([0.02, y, z], [s * (0.27 + k * 0.015), y - 0.12, z + 0.04], 0.019, 0.013, KIND.BONE, 3);
-        b.limb([s * (0.27 + k * 0.015), y - 0.12, z + 0.04], [s * 0.17, -0.16, z + 0.07], 0.013, 0.007, KIND.BONE, 3);
+        b.limb([0.02, y, z], [s * (0.27 + k * 0.015), y - 0.12, z + 0.04], 0.019, 0.013, KIND.BONE, 3,true);
+        b.limb([s * (0.27 + k * 0.015), y - 0.12, z + 0.04], [s * 0.17, -0.16, z + 0.07], 0.013, 0.007, KIND.BONE, 3,true);
       }
     }
     // Two mismatched shoulder blades, a dangling sternum and a neck held much too low.
@@ -142,31 +126,9 @@ export function buildCrawler() {
     b.limb([0, 0.02, 0.48], [0, -0.11, 0.73], 0.095, 0.075, KIND.FLESH, 4);
   });
   const head = N('head', body, 0, -0.04, 0.76);
-  part(R, head, (b) => {
-    b.place(0, 0.03, -0.025, 0, 0, 0.16); b.rock(0.2, mulberry(73), KIND.BONE, 0.09, 0.82);
-    // Heavy orbital ridges above empty sockets; the eyes are buried, not a row of insect LEDs.
-    for (const s of [-1, 1]) {
-      b.place(s * 0.092, 0.065, 0.135, -0.08, s * -0.16, s * -0.13); b.box(0.14, 0.07, 0.12, KIND.FLESH);
-      b.place(s * 0.085, 0.006, 0.154); b.octa(0.065, 0.05, KIND.EFFIGY);
-      b.place(s * 0.087, 0.012, 0.185); b.octa(0.014, 0.01, KIND.EYE);
-      b.identity(); b.limb([s * 0.15, 0.02, 0.05], [s * 0.18, -0.105, 0.2], 0.022, 0.014, KIND.BONE, 3);
-    }
-    b.place(0, -0.07, 0.175); b.octa(0.046, 0.048, KIND.EFFIGY);
-    b.place(0, -0.1, 0.15); b.box(0.25, 0.06, 0.1, KIND.BONE);
-    for (let k = 0; k < 5; k++) {
-      b.place((k - 2) * 0.042, -0.12, 0.205, Math.PI, 0, 0); b.cone(3, 0.013, 0.045 + (k % 2) * 0.02, KIND.BONE);
-    }
-  });
+  sculpt(R, head, crania.crawlerHead);
   const jaw = N('jaw', head, 0, -0.1, 0.01);
-  part(R, jaw, (b) => {
-    b.identity();
-    for (const s of [-1, 1]) {
-      b.limb([s * 0.16, 0, 0.04], [s * 0.145, -0.09, 0.21], 0.027, 0.018, KIND.BONE, 3);
-      b.limb([s * 0.145, -0.09, 0.21], [s * 0.035, -0.11, 0.27], 0.018, 0.012, KIND.BONE, 3);
-    }
-    for (let k = 0; k < 4; k++) { b.place((k - 1.5) * 0.055, -0.085, 0.22); b.cone(3, 0.012, 0.055, KIND.BONE); }
-    b.identity(); b.limb([0, -0.08, 0.11], [0.018, -0.17, 0.23], 0.032, 0.009, KIND.FLESH, 3);
-  });
+  sculpt(R, jaw, crania.crawlerJaw);
   for (const [name, x, z, fb] of [['FL',-.21,.4,1],['FR',.21,.4,1],['ML',-.21,-.03,0],['MR',.21,-.03,0],['BL',-.18,-.48,-1],['BR',.18,-.48,-1]]) {
     const s = x < 0 ? -1 : 1, kx = s * 0.43, ky = 0.27, kz = fb * 0.23;
     const hip = N('hip' + name, body, x, 0, z);
@@ -181,8 +143,8 @@ export function buildCrawler() {
     part(R, hand, (b) => {
       b.place(0,-.015,.055,0,s*.18,0); b.box(.12,.055,.16,KIND.FLESH);
       b.identity();
-      for(let f=0;f<4;f++) { const xx=(f-1.5)*.032; b.limb([xx,-.015,.1],[xx*1.45,-.09,.23+(.02*(1-Math.abs(f-1.5)))],.012,.004,KIND.BONE,3); }
-      b.limb([s*.055,-.01,.045],[s*.13,-.075,.14],.016,.005,KIND.BONE,3);
+      for(let f=0;f<4;f++) { const xx=(f-1.5)*.032; b.limb([xx,-.015,.1],[xx*1.45,-.09,.23+(.02*(1-Math.abs(f-1.5)))],.012,.004,KIND.BONE,3,true); }
+      b.limb([s*.055,-.01,.045],[s*.13,-.075,.14],.016,.005,KIND.BONE,3,true);
     });
   }
   return R;
@@ -283,40 +245,15 @@ export function buildHowler() {
   const R = makeRig('howler');
   const N = (name, parent, x, y, z) => node(R, name, parent, x, y, z);
   const pelvis = N('pelvis', null, 0, 1.05, -0.45);
-  part(R, pelvis, (b) => { b.place(0, 0, 0); b.box(0.62, 0.42, 0.5, KIND.FLESH); });
+  sculpt(R, pelvis, crania.howlerPelvis);
   const chest = N('chest', pelvis, 0, 0.12, 0.15);
-  part(R, chest, (b) => {
-    b.place(0, 0, 0, Math.PI / 2 - 0.42, 0, 0);
-    b.taper(0.66, 0.52, 1.08, 0.78, 1.05, KIND.FLESH, 0.08);
-    // ridge of bone spikes down the back
-    for (let k = 0; k < 6; k++) {
-      b.place(0, 0.36 + k * 0.05, 0.05 + k * 0.17, -0.9, 0, 0);
-      b.cone(4, 0.06, 0.26 - k * 0.02, KIND.BONE);
-    }
-  });
+  sculpt(R, chest, crania.howlerChest);
   const neck = N('neck', chest, 0, 0.5, 0.92);
   part(R, neck, (b) => { b.identity(); b.limb([0, -0.05, -0.1], [0, 0.02, 0.18], 0.17, 0.14, KIND.FLESH); });
   const head = N('head', neck, 0, 0.02, 0.22);
-  part(R, head, (b) => {
-    b.place(0, 0.02, -0.04, Math.PI / 2, 0, 0);
-    b.taper(0.38, 0.3, 0.26, 0.18, 0.4, KIND.BONE);
-    b.place(0, 0.14, 0.02); b.rock(0.17, mulberry(11), KIND.BONE, 0.2, 0.7);
-    for (let e = 0; e < 4; e++) {
-      b.place((e % 2 ? 1 : -1) * (0.08 + (e > 1 ? 0.05 : 0)), 0.1 - (e > 1 ? 0.04 : 0), 0.24 - (e > 1 ? 0.05 : 0));
-      b.octa(0.02, 0.018, KIND.EYE);
-    }
-  });
+  sculpt(R, head, crania.howlerHead);
   const jaw = N('jaw', head, 0, -0.1, -0.02);
-  part(R, jaw, (b) => {
-    b.place(0, 0, 0, Math.PI / 2 + 0.15, 0, 0);
-    b.taper(0.36, 0.12, 0.26, 0.07, 0.5, KIND.BONE);
-    for (let k = 0; k < 6; k++) {
-      for (const s of [-1, 1]) {
-        b.place(s * (0.14 - k * 0.015), 0.03, 0.08 + k * 0.065, 0, 0, 0);
-        b.cone(3, 0.018, 0.08, KIND.BONE);
-      }
-    }
-  });
+  sculpt(R, jaw, crania.howlerJaw);
   for (const s of [-1, 1]) {
     const side = s < 0 ? 'L' : 'R';
     const sh = N('shoulder' + side, chest, s * 0.52, 0.36, 0.78);
@@ -342,7 +279,7 @@ export function buildHowler() {
 }
 
 // ---------------- the Angler: a big man, a lantern, a cleaver ----------------
-// Not a beast like the others — a butcher. Two metres of him, most of it belly under a canvas apron,
+// Not a beast like the others РІР‚вЂќ a butcher. Two metres of him, most of it belly under a canvas apron,
 // a storm lantern in his left hand and the cleaver loose in his right. He is built like the monsters
 // (so the echo and the lamp-ghosts take him the same way) but he walks like a man who is in no hurry.
 export function buildAngler() {
@@ -531,7 +468,7 @@ function animWatcher(m, dt, t) {
   n.faceL.rotation.y = 0;
   n.faceR.rotation.y = 0;
   const sk = m.seizeK || 0;
-  if (sk > 0) { // the grip (2.1s): both arms come up reaching, and the head's wrong angle straightens — worse
+  if (sk > 0) { // the grip (2.1s): both arms come up reaching, and the head's wrong angle straightens РІР‚вЂќ worse
     n.shoulderL.rotation.x -= sk * 1.35;
     n.shoulderR.rotation.x -= sk * 1.35;
     n.elbowL.rotation.x -= sk * 0.5;
@@ -595,7 +532,7 @@ function animHowler(m, dt, t) {
 
 // the Angler walks like a man: short heavy strides, the lantern held up and steady in front of him,
 // the cleaver loose. Hauling, he leans into it with the dragging arm trailing back; at the tree he
-// goes down on one knee to the rope; and at the end the cleaver goes up — and comes down once.
+// goes down on one knee to the rope; and at the end the cleaver goes up РІР‚вЂќ and comes down once.
 function animAngler(m, dt, t) {
   const n = m.rig.nodes;
   const amp = clamp(m.speedCur / 2.2, 0, 1.2);
@@ -614,7 +551,7 @@ function animAngler(m, dt, t) {
   n.head.rotation.y = clamp(m.headYaw, -0.8, 0.8);
   n.head.rotation.x = tie ? 0.3 : fin ? 0.18 : 0.02;
   n.jaw.rotation.x = 0.08 + Math.max(0, Math.sin(t * 0.7 + m.seed)) * 0.07; // chewing nothing, thinking
-  // the lantern arm: up and forward, always — it is how you know him in the dark
+  // the lantern arm: up and forward, always РІР‚вЂќ it is how you know him in the dark
   n.shoulderL.rotation.x = -0.85 + Math.sin(t * 0.9) * 0.03 - (tie ? -0.35 : 0);
   n.shoulderL.rotation.z = -0.22;
   n.elbowL.rotation.x = -0.35 + Math.sin(p * 2) * 0.04 * amp;
@@ -661,16 +598,16 @@ function animAngler(m, dt, t) {
 // the atlas animates its portraits with the very same code (a stand-in `m`: rig, state, stateT, speedCur, phase, seed, headYaw...)
 export const ANIMS = { listener: animListener, crawler: animCrawler, watcher: animWatcher, howler: animHowler, angler: animAngler };
 
-// (the survivor — a teammate in co-op, you in the wardrobe — lives in survivor.js)
+// (the survivor РІР‚вЂќ a teammate in co-op, you in the wardrobe РІР‚вЂќ lives in survivor.js)
 
 // ---------------- AI ----------------
 // A monster runs in one of two modes:
-//  • authoritative (solo, or the co-op host): think() decides where it goes and whom it hunts
-//  • puppet (co-op guest): follow() replays the host's snapshots, slightly delayed and interpolated
+//  РІР‚Сћ authoritative (solo, or the co-op host): think() decides where it goes and whom it hunts
+//  РІР‚Сћ puppet (co-op guest): follow() replays the host's snapshots, slightly delayed and interpolated
 // Either way present() animates it and makes it sound like itself, relative to whoever listens here.
 let _id = 0;
 const RIGS = { listener: buildListener, crawler: buildCrawler, watcher: buildWatcher, howler: buildHowler, angler: buildAngler };
-// a map may bring its own creature (the bog's Дrowned, 3.0d): it registers its body here rather than being
+// a map may bring its own creature (the bog's Р вЂќrowned, 3.0d): it registers its body here rather than being
 // imported by this file, so the two modules do not import each other
 export function registerRig(type, build) {
   RIGS[type] = build;
@@ -848,7 +785,7 @@ export class Monster {
     if (fresh) g.onMonsterHunt(this);
   }
 
-  // it got someone: it stays with the body for a while (co-op — the others can get away)
+  // it got someone: it stays with the body for a while (co-op РІР‚вЂќ the others can get away)
   feed(sec = 4.5) {
     this.setState('feed');
     this.feedT = sec;
@@ -979,7 +916,7 @@ export class Monster {
     }
 
     // sent to break a generator (2.1q): it goes to the machine and beats on it until the hum dies.
-    // A player under its nose is still better sport — hunt/feed void the errand, dawn cancels it.
+    // A player under its nose is still better sport РІР‚вЂќ hunt/feed void the errand, dawn cancels it.
     if (this.sab) {
       const sg = this.sab;
       this.sabAge += dt;
@@ -1236,7 +1173,7 @@ export class Watcher extends Monster {
     this.strideHz = 0.95;
     this.strideRef = 3.0;
     this.lit = false;
-    this.seizing = null; // (2.1s: someone in its grip — see beginSeize)
+    this.seizing = null; // (2.1s: someone in its grip РІР‚вЂќ see beginSeize)
     this.seizeT = 0;
     this.seizeK = 0; // the pose, eased in present()
     this.seizeVis = false; // a guest's word of the grip, for the pose
@@ -1293,7 +1230,7 @@ export class Watcher extends Monster {
     return false;
   }
 
-  // it has you (2.1s): not dead yet — held still by the gaze, and the world goes wrong around
+  // it has you (2.1s): not dead yet РІР‚вЂќ held still by the gaze, and the world goes wrong around
   // the edges. The kill lands when the grip timer runs out; light on the Watcher breaks it first.
   beginSeize(victim) {
     const g = this.game;
@@ -1317,7 +1254,7 @@ export class Watcher extends Monster {
     if (killed) g.kill(this, victim);
   }
 
-  // while it holds someone. Returns true while the grip lasts; light breaks it — and it is gone.
+  // while it holds someone. Returns true while the grip lasts; light breaks it РІР‚вЂќ and it is gone.
   seizeTick(dt, lit) {
     const v = this.seizing;
     if (!v) return false;
@@ -1377,7 +1314,7 @@ export class Watcher extends Monster {
     this.lit = lit;
     this.state = lit ? 'frozen' : 'stalk';
     if (this.gripCD > 0) this.gripCD -= dt;
-    if (this.seizing) { // the grip runs the think: no walking, no new prey — only the timer and the light
+    if (this.seizing) { // the grip runs the think: no walking, no new prey РІР‚вЂќ only the timer and the light
       if (this.seizeTick(dt, lit)) return;
       if (this.state === 'lurk') return; // the light broke it and it went
     }
@@ -1425,7 +1362,7 @@ export class Watcher extends Monster {
       if(victim&&Math.abs(victim.y-this.y)>2.3)victim=null;
           if(victim&&g.world.losBlocked(this.x,this.y+1.1,this.z,victim.x,victim.y+1.1,victim.z,.15))victim=null;
       if (victim && !this.seizing && this.gripCD <= 0) {
-        this.beginSeize(victim); // (2.1s: it takes hold first — there is a moment to be saved by a light)
+        this.beginSeize(victim); // (2.1s: it takes hold first РІР‚вЂќ there is a moment to be saved by a light)
         return;
       }
     }
@@ -1582,13 +1519,13 @@ export class Howler extends Monster {
 // ---------------- the Angler's body ----------------
 // The brain lives in game/angler.js (it owns the hunt, the rope and the clock); this is just the man
 // himself on the monster list, so snapshots, echo imprints and lamp-ghosts treat him like the others.
-// He takes orders as `mode` and walks: he does not hear the forest's noises and never "hunts" — when
+// He takes orders as `mode` and walks: he does not hear the forest's noises and never "hunts" РІР‚вЂќ when
 // he reaches you, the controller closes his hand.
 export class AnglerBody extends Monster {
   constructor(game, id) {
     super('angler', game, id);
     this.ghostColor = 0xffb347; // lantern-amber in the echo: a man, not a beast
-    this.noEyes = true; // no eyes shine in the dark for him — the lantern does
+    this.noEyes = true; // no eyes shine in the dark for him РІР‚вЂќ the lantern does
     this.headY = 1.9;
     this.stepGain = 1.7;
     this.stepPitch = 0.68;
@@ -1609,7 +1546,7 @@ export class AnglerBody extends Monster {
   }
 
   hear() {
-    return null; // he is not listening for the forest — he already knows who is alone
+    return null; // he is not listening for the forest РІР‚вЂќ he already knows who is alone
   }
 
   present(dt, t) {
@@ -1627,7 +1564,7 @@ export class AnglerBody extends Monster {
     switch (this.mode) {
       case 'stalk': {
         const v = ctl && ctl.huntTarget;
-        if (v) { tx = v.x; tz = v.z; speed = this.stalkSpeed ?? A.approach; net = 'stalk'; this.tgt = v; } // (stalkSpeed: set by the controller — he lopes while far, walks while close)
+        if (v) { tx = v.x; tz = v.z; speed = this.stalkSpeed ?? A.approach; net = 'stalk'; this.tgt = v; } // (stalkSpeed: set by the controller РІР‚вЂќ he lopes while far, walks while close)
         break;
       }
       case 'haul':

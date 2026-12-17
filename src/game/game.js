@@ -478,7 +478,7 @@ export class Game {
       this.audio.wade(pev.step.intensity, pev.step.depth);
       waterKick(this.waves, this.world, p.x, p.z, this.time, 'step');
       this.pulses.emitStep(p.x, this.world.water.level, p.z, this.time, { radius: 8, strength: 0.5, speed: 12, decay: 1.6, kind: 'step' });
-    } else if (pev.step) this.audio.footstep(pev.step.intensity * 0.8);
+    } else if (pev.step) this.audio.footstep(pev.step.intensity * 0.8, null, pev.step.surface);
     if (pev.bump) {
       this.audio.bump();
       this.addTrauma(0.12);
@@ -544,7 +544,7 @@ export class Game {
     const riding = this.motos.rider >= 0;
     if (!riding) {
       const pev = p.update(dt, input, this.inputMuted || this.inventory.active ? NO_LOOK : raw.look, this.inputMuted || this.inventory.active);
-      if (pev.step) this.audio.footstep(pev.step.intensity * 0.8);
+      if (pev.step) this.audio.footstep(pev.step.intensity * 0.8, null, pev.step.surface);
       if (pev.bump) { this.audio.bump(); this.addTrauma(0.14); }
       this._jumpEvents(pev, false);
     }
@@ -608,7 +608,7 @@ export class Game {
       this.audio.wade(pev.step.intensity, pev.step.depth);
       waterKick(this.waves, this.world, p.x, p.z, this.time, 'step');
       this.pulses.emitStep(p.x, this.world.water.level, p.z, this.time, { radius: 8, strength: 0.5, speed: 12, decay: 1.6, kind: 'step' });
-    } else if (pev?.step) this.audio.footstep(pev.step.intensity * 0.8);
+    } else if (pev?.step) this.audio.footstep(pev.step.intensity * 0.8, null, pev.step.surface);
     if (pev?.bump) { this.audio.bump(); this.addTrauma(0.12); }
     if (pev) this._jumpEvents(pev, false);
     this.doors.update(dt);
@@ -1004,6 +1004,7 @@ export class Game {
     this.addTrauma(device ? 0.03 : 0.06 + loud * 0.22);
     this.fx.fovKick = Math.max(this.fx.fovKick, device ? 1.2 : 1.5 + loud * 5);
     this.hud.pulseCross();
+    this.hud.lens?.add('echo',device ? .85 : vis);
     this.audio.sonarSweep(device ? 0.4 : loud, !device && loud > 0.45);
     this.particles.burst(e.x, e.y - 0.4, e.z, 10 + Math.round(vis * 26), { color: [0.5, 0.6, 0.66], speed: 6 + vis * 12, life: 0.55, size: 0.06, gravity: 0, drag: 2.2, dir: { x: 0, y: 0, z: 0 }, cone: 1, spread: 0.5 });
     return s;
@@ -1058,6 +1059,7 @@ export class Game {
     if (!L) return;
     const wet = speedScale(this.world, p.x, p.z) < 0.999;
     this.audio.land?.(L.k, wet);
+    if (L.k>.41) this.hud?.lens?.add(wet?'water':'impact',L.k*.7);
     this.addTrauma(0.04 + L.k * 0.16);
     if (!night) return;
     const loud = Math.min(0.32, 0.1 + 0.032 * L.impact) * (p.crouching ? 0.5 : 1);
@@ -1460,6 +1462,7 @@ export class Game {
     const d = m.playerDist;
     if (d < R) {
       const k = 1 - d / R;
+      this.hud.lens?.add('howl',.28+.72*k);
       this.addTrauma(0.2 + 0.4 * k);
       this.fx.red = Math.max(this.fx.red, 0.2 + 0.3 * k);
       this.fx.shockT = 0;
@@ -1543,6 +1546,7 @@ export class Game {
     const near = Math.max(0, 1 - this.distToEars(x, z) / 12);
     this.addTrauma(0.18 * (remote ? near : 1));
     if (!remote || near > 0.5) {
+      this.hud.lens?.add('spark',remote?near:1);
       this.fx.white = Math.max(this.fx.white, 0.12);
       this.fx.glitch = Math.max(this.fx.glitch, 0.3);
     }
@@ -1849,6 +1853,7 @@ export class Game {
     this.killZ = m.z;
     this.cause = cause;
     const reduced = settings.scares === 'reduced';
+    this.hud.lens?.add('grasp');
     this.audio.jumpscare(reduced ? 0.45 : m.type === 'shkaf' ? 0.55 : 1);
     this.fx.trauma = reduced ? 0.6 : 1;
     this.fx.white = reduced ? 0 : 0.85;
@@ -2373,6 +2378,7 @@ export class Game {
     if (this.expedition.walkTop) this.expedition.clampDeck(); // (2.1s: the lookout's rails)
     if (pev.step) {
       const s = pev.step;
+      const loud = s.loud + (s.groundNoise || 0);
       // (3.0b) a step in the water is a splash and a ring on the surface; on the planks it is a creak
       if (s.water) {
         this.audio.wade(s.intensity, s.depth || 0.3); // 3.0k: water under a foot has its own sound
@@ -2382,23 +2388,24 @@ export class Game {
       } else if (s.plank) {
         this.audio.creak(s.intensity);
       } else {
-        this.audio.footstep(s.intensity);
+        this.audio.footstep(s.intensity, null, s.surface);
       }
       if (s.brush) this.audio.rustle(s.brush, s.intensity, s.dry); // (4.0) the undergrowth around your legs
       if (s.mode === 'crouch') {
         this.pulses.emitStep(p.x, p.y + 0.15, p.z, this.time, { radius: 2.6, strength: 0.3, speed: 10, decay: 2.4, kind: 'step' });
         // ...unless it is a crouched step in the water: that still splashes, quietly (or one through a bush: it rustles)
-        if (s.water || s.brush) this.playerNoise(p.x, p.z, s.loud, 'step');
+        if (s.water || s.brush) this.playerNoise(p.x, p.z, loud, 'step');
       } else {
         const sprint = s.mode === 'sprint';
         this.pulses.emitStep(p.x, p.y + 0.2, p.z, this.time, { radius: sprint ? 9 : 5.5, strength: sprint ? 0.6 : 0.42, speed: 16, decay: sprint ? 1.9 : 2.3, kind: 'step' });
-        this.playerNoise(p.x, p.z, s.loud, 'step');
-        this.stepNoise = Math.max(this.stepNoise, s.loud);
+        this.playerNoise(p.x, p.z, loud, 'step');
+        this.stepNoise = Math.max(this.stepNoise, loud);
       }
     }
     if (pev.bump) {
       const b = pev.bump;
       this.audio.bump();
+      this.hud.lens?.add('impact',b.strength);
       this.addTrauma(0.22 + b.strength * 0.2);
       this.pulses.emitStep(b.x, p.y + 1.2, b.z, this.time, { radius: 5, strength: 0.9, speed: 14, decay: 1.1, kind: 'step' });
       this.playerNoise(p.x, p.z, 0.26, 'bump');
@@ -2870,7 +2877,8 @@ export class Game {
     camera.getWorldDirection(_v);
     this.audio.setListener(camera.position.x, camera.position.y, camera.position.z, _v.x, _v.y, _v.z);
     this.expedition.applyView(camera);
-    this.world.grass?.update(camera);
+    this.world.grass?.update(camera,this.player);
+    this.world.conifers?.update(camera);
     this.world.undergrowth?.update(camera);
     // on a bike your hands are on the bars: the first-person arms would be drawn across the cockpit
     const riding = this.motos?.rider >= 0;
@@ -2899,7 +2907,7 @@ export class Game {
     u.uRed.value = fx.red;
     u.uWhite.value = fx.white;
     u.uDanger.value = fx.danger;
-    u.uGrain.value = 0.06 + fx.danger * 0.05 + fx.glitch * 0.1 + fx.psych * 0.14;
+    u.uGrain.value = 0.028 + fx.danger * 0.035 + fx.glitch * 0.1 + fx.psych * 0.14;
     u.uShockR.value = fx.shockT * 0.9;
     u.uShockAmp.value = fx.shockAmp * Math.max(0, 1 - fx.shockT * 1.3);
     u.uFade.value = fx.fade;

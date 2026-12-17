@@ -26,6 +26,7 @@ import { LakeMirror } from './render/lakeMirror.js';
 import { qualityPlan } from './render/quality.js';
 import { effectiveGraphics } from './render/graphicsSettings.js';
 import './graphics.css';
+import './night-shift.css';
 import { OmniShadows, SunShadow } from './render/shadows.js';
 import { cleanMap, runUrl, needsReload } from './core/maps.js'; // 3.0g: the two участка and how the menu switches
 import { mapOpen } from './core/mapUnlock.js'; // 3.0s: the bog is earned on the forestry
@@ -226,7 +227,7 @@ function applyAntialias() {
 }
 function applyGraphics() {
   const g = effectiveGraphics(settings.graphics);
-  shared.uDetail.value = settings.quality === 'low' ? 0 : 1;
+  shared.uDetail.value = settings.quality === 'low' || perf.recovery ? 0 : 1;
   post.setGraphics(settings.graphics);
   shadows.enabled = g.shadows;
   sunShadow.enabled = g.shadows;

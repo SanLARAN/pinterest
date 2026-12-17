@@ -10,6 +10,8 @@ import { Terrain } from './terrain.js';
 import { lakeSurface } from './lake.js';
 import { Collision } from './collision.js';
 import { ForestTrails } from './trails.js';
+import { Conifers } from './conifers.js';
+import { Footing } from './footing.js';
 import { Meadow } from './meadow.js';
 import { Undergrowth } from './undergrowth.js';
 import { ForestDecay } from './decay.js';
@@ -189,7 +191,19 @@ export class World {
       this.scene.remove(m);
       m.geometry?.dispose();
     }
+    this.conifers?.dispose();
+    this.conifers=null;
+    this.canopyTrees=null;
+    this.grass?.disposeDetail();
     this.grass = null;
+    if (this.footing) {
+      if (this.material.uniforms?.uSoil?.value === this.footing.texture) {
+        this.material.uniforms.uSoil.value = null;
+        this.material.uniforms.uSoilScale.value = 0;
+      }
+      this.footing.texture.dispose();
+      this.footing = null;
+    }
     this.undergrowth?.dispose(this.scene);
     this.undergrowth = null;
     this.decay?.dispose(this.scene);
@@ -223,7 +237,14 @@ export class World {
 
     this.trails = new ForestTrails(this).generate(this.landmarks);
     this.trails.build();
+    this.footing = new Footing(this);
+    if (this.material.uniforms?.uSoil) {
+      this.material.uniforms.uSoil.value = this.footing.texture;
+      this.material.uniforms.uSoilScale.value = 1/(2*this.half);
+    }
+    this.canopyTrees=[];
     this.genTrees(rng);
+    if(this.material.uniforms?.uSoil) this.conifers=new Conifers(this,this.canopyTrees);
     this.genScatter(rng);
     this.navigation=new ForestNavigation(this);
     this.buildChunks();
@@ -330,6 +351,7 @@ export class World {
     const layers = rng.chance(0.4) ? 4 : 3;
     const r0 = rng.float(1.7, 2.3);
     const ph = rng.float(0, 6);
+    this.canopyTrees?.push([x,y-.3,z,s,trunkH-.35,1.31*layers+1.25,r0,ph]);
     this.addProp(x, z, (b) => {
       b.place(x, y - 0.3, z, tx, ry, tz, s, s * rng.float(0.95, 1.05), s);
       spruce(b, trunkH, layers, r0, ph);
@@ -378,6 +400,7 @@ export class World {
   birch(x, y, z, s, rng) {
     const ry = rng.float(0, 6.283);
     const h = rng.float(3.5, 5.0);
+    this.canopyTrees?.push([x,y-.3,z,s,h-1.6,2.88,-1.58,ry]);
     const seedA = rng.next() * 1e6 | 0;
     this.addProp(x, z, (b) => {
       const r2 = new RNG(seedA);
@@ -386,9 +409,9 @@ export class World {
       b.limb([0,h-.98,0],[.89,h+.52,.35],.08,.04,KIND.BIRCH,4);
       b.limb([0,h-.6,0],[-.7,h+.94,.23],.071,.032,KIND.BIRCH,4);
       b.place(x, y - 0.3 + (h + 1.2) * s, z, 0, ry, 0, s);
-      b.rock(1.9, () => r2.next(), KIND.CROWN, 0.4, 0.85);
+      b.rock(1.9, () => r2.next(), KIND.CANOPY, 0.4, 0.85);
       b.place(x + 0.6 * s, y - 0.3 + (h + 0.2) * s, z + 0.4 * s, 0, ry + 1, 0, s * 0.7);
-      b.rock(1.6, () => r2.next(), KIND.CROWN, 0.4, 0.8);
+      b.rock(1.6, () => r2.next(), KIND.CANOPY, 0.4, 0.8);
     });
     this.col.circle(x, z, 0.24 * s, 7 * s, CAP.TREE);
   }
@@ -462,6 +485,9 @@ export class World {
       if (!hang) b.limb([0, 0, 0], [0, 2.4, 0], 0.05, 0.04, KIND.EFFIGY); // stake
       else {
         b.limb([0, by + 1.7, 0], [0, 4.6, 0], 0.012, 0.012, KIND.EFFIGY); // rope
+        // The beam used to hang in empty air.
+        b.limb([0,-.8,-.4],[0,4.62,-.4],.114,.061,KIND.BARK,5);
+        b.limb([0,4.,-.4],[0,4.6,.18],.046,.03,KIND.WOOD,4);
         b.limb([0, 4.6, -0.4], [0, 4.6, 0.6], 0.04, 0.04, KIND.EFFIGY); // crossbar
       }
       const top = by + 1.7;
@@ -1312,8 +1338,22 @@ export class World {
       const px = 0.78, pz = -0.32;
       b.limb([px, 0, pz], [px, 3.15, pz], 0.05, 0.035, M, 5);
       b.limb([px, 3.12, pz], [px + 0.42, 3.18, pz], 0.025, 0.02, M, 4);
-      localPlace(b, base, px + 0.42, 2.98, pz);
-      b.cone(6, 0.2, 0.22, M);
+      // Enamel reflector, amber tube and the thin protective cage. The
+      // lowest rim stays above the shadow camera beneath the bulb.
+      const lx=px+.42;
+      localPlace(b,base,lx,3.073,pz);
+      b.cylinder(14,.208,.071,.091,GK.DARK,{capTop:true});
+      localPlace(b,base,lx,3.064,pz);
+      b.cylinder(14,.209,.209,.013,GK.TIN);
+      localPlace(b,base,lx,2.918,pz);
+      b.cylinder(10,.041,.046,.144,KIND.FILAMENT,{capBottom:true});
+      localPlace(b,base,lx,2.889,pz);
+      b.cylinder(12,.077,.089,.02,GK.DARK,{capBottom:true});
+      localPlace(b,base,lx,3.0,pz);
+      for (let i=0;i<7;i++) {
+        const a=i*2*Math.PI/7, x=Math.cos(a), z=Math.sin(a);
+        b.limb([.082*x,-.097,.082*z],[.095*x,.071,.095*z],.005,.005,GK.DARK,3);
+      }
       localPlace(b, base, 0, 0, 0);
       b.limb([0.56, 0.3, -0.3], [px, 0.05, pz + 0.05], 0.015, 0.015, M, 3); // cable
       b.limb([px, 0.05, pz + 0.05], [px, 1.2, pz + 0.02], 0.012, 0.012, M, 3);

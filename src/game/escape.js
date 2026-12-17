@@ -12,6 +12,7 @@
 // and where it came to rest ('xr'). A fitted part ('xi') stays fitted. The state also rides along with the
 // objectives' snapshot, so anything lost heals itself.
 import * as THREE from 'three';
+import { contactAt } from '../world/footing.js';
 import { CFG } from '../core/config.js';
 import { t } from '../core/i18n.js';
 import { RNG, clamp, lerp, smoothstep, damp } from '../core/rng.js';
@@ -615,6 +616,7 @@ export class Escape {
       const v = Math.hypot(p.vx, p.vy, p.vz);
       const hv = Math.hypot(p.vx, p.vz);
       p.y = floor + half;
+      const contact = contactAt(g.world,nx,nz);
       if (v > 1.2) this._landFx(p, v, false);
       if (p.key === 'wheel' && hv > 1.6 && p.rest < 3) {
         // it lands on its tread and rolls
@@ -623,7 +625,7 @@ export class Escape {
         return;
       }
       if (-p.vy > 2.2 && p.rest < 3) {
-        p.vy = -p.vy * p.def.bounce;
+        p.vy = -p.vy * p.def.bounce * contact.bounce;
         p.vx *= 0.62;
         p.vz *= 0.62;
         p.w.multiplyScalar(0.55).add(_v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3));
@@ -631,9 +633,14 @@ export class Escape {
         return;
       }
       // it slides a little and stops
-      const slide = (hv * hv) / (2 * p.def.slide);
-      const res = { x: p.x + (hv > 0.01 ? (p.vx / hv) * slide : 0), z: p.z + (hv > 0.01 ? (p.vz / hv) * slide : 0) };
-      g.world.col.resolve(res, 0.25);
+      const slide = (hv * hv) / (2 * p.def.slide * contact.drag);
+      const res = { x:p.x, z:p.z };
+      for (let d=0; d<slide && hv>.01; d+=.15) {
+        const ds=Math.min(.15,slide-d)/hv;
+        res.x+=p.vx*ds;
+        res.z+=p.vz*ds;
+        if (g.world.col.resolve(res,.25)?.hit) break;
+      }
       this._settleFrom(p, 0.22 + slide * 0.3);
       p.settle.x1 = res.x;
       p.settle.z1 = res.z;
@@ -647,7 +654,12 @@ export class Escape {
   // a wheel on its tread: it rolls on, slows, wobbles, and falls flat
   _roll(p, dt) {
     const g = this.g, R = p.roll;
-    R.v = Math.max(0, R.v - 1.15 * dt);
+    const contact=contactAt(g.world,p.x,p.z);
+    const uphill = g.world.footing ?
+      (this.floorY(p.x+.4*Math.sin(R.yaw),p.z+.4*Math.cos(R.yaw))-this.floorY(p.x,p.z))/.4 : 0;
+    // A rolling wheel loses less speed downhill. Bound its travel on the
+    // perimeter slopes so it cannot leave the playable cut.
+    R.v = Math.max(0, R.v - Math.max(.26,1.15*contact.drag + 4.9*uphill)*dt);
     const nx = p.x + Math.sin(R.yaw) * R.v * dt, nz = p.z + Math.cos(R.yaw) * R.v * dt;
     const rad = p.def.half[0];
     const hit = this._collide(p, nx, this.floorY(nx, nz) + rad, nz);

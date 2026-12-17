@@ -4,6 +4,36 @@
 import * as THREE from 'three';
 import { createGhostMaterial } from './sonar.js';
 
+// Smooth normals only for the lit sculpted meshes. Ordinary echo
+// snapshots and player clothing still use the face normal.
+function shadePose(g,model) {
+  const geo=g.geo;
+  const u=g.mesh.material.uniforms;
+  u.uSculpt.value=g.sticky && u.uBeast.value && u.uFull.value>0;
+  if (!u.uSculpt.value) return;
+  if (!geo.attributes.normal) {
+    const attr=new THREE.BufferAttribute(new Float32Array(g.pos.length),3);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('normal',attr);
+  }
+  const attr=geo.attributes.normal, out=attr.array;
+  let o=0;
+  for (const {arr,node} of model.parts) {
+    const e=node.matrixWorld.elements, n=arr.smooth, end=o+arr.count*3;
+    if (end>out.length) break;
+    if (!n) {out.fill(0,o,end);o=end;continue;}
+    for (let i=0;i<n.length;i+=3) {
+      const x=n[i],y=n[i+1],z=n[i+2];
+      out[o++]=e[0]*x+e[4]*y+e[8]*z;
+      out[o++]=e[1]*x+e[5]*y+e[9]*z;
+      out[o++]=e[2]*x+e[6]*y+e[10]*z;
+    }
+  }
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0,o);
+  attr.needsUpdate=true;
+}
+
 export class Ghosts {
   constructor(scene, capacity = 56, maxVerts = 8192) {
     this.list = [];
@@ -91,6 +121,9 @@ export class Ghosts {
     const u = g.mesh.material.uniforms;
     u.uColor.value.set(opts.color ?? 0xff2a20);
     u.uFull.value = opts.full ?? 0;
+    u.uBeast.value = model.key==='listener' || model.key==='crawler' || model.key==='howler';
+    shadePose(g,model);
+    g.mesh.material.depthWrite = u.uSculpt.value;
     u.uBody.value = opts.body ?? 0.85;
     u.uJitter.value = opts.jitter ?? 1;
     // a teammate's outfit colours (model.dyes); dyeK < 1 washes them out (the dead)
@@ -105,6 +138,7 @@ export class Ghosts {
   // rewrite an existing (sticky) ghost from the model's current pose
   refresh(g, model) {
     model.root.updateMatrixWorld(true);
+    shadePose(g,model);
     let n = 0;
     for (const part of model.parts) {
       const e = part.node.matrixWorld.elements;

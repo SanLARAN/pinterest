@@ -16,6 +16,8 @@ export const SHADOW_ROWS = GLOW_SLOTS + LAMP_SLOTS;
 
 export const shared = {
   ...surfaceUniforms,
+  uSoil: { value: null },
+  uSoilScale: { value: 0 },
   uLake: { value: null },
   uLakeView: { value: new THREE.Vector4() },
   uTime: { value: 0 },
@@ -296,7 +298,13 @@ vec3 sonarLight(vec3 P, vec3 Nrm, out float ringOut) {
     // light: a quick flash that sinks fast, then a long dim afterimage
     float since = max(front, 0.0) / B.x;
     float lit = front > 0.0 ? 0.6 * exp(-since * B.w * 2.0) + 0.4 * exp(-since * B.w * 0.55) : 0.0;
-    float ring = exp(-front * front * 1.15) * (1.0 - smoothstep(B.y - 4.0, B.y + 0.5, r));
+    // A hard attack and a softer, delayed return in metres. Both die with
+    // the original pulse. No separate light, reveal radius or ghost lifetime.
+    float shell = max(.085, .011*d);
+    float attack = front/shell;
+    float tail = (front-.83)/(shell*1.35);
+    float ring = (exp(-attack*attack)*1.32 + .32*exp(-tail*tail)
+                 + .51*exp(-front*front*1.48)) * (1. - smoothstep(B.y-4.,B.y+.5,r));
     float facing = abs(dot(Nrm, dv / max(d, 0.001)));
     float s = B.z * fall;
     acc += uPC[i].rgb * s * (lit * (0.3 + 0.7 * facing) + ring * 1.45);
@@ -405,7 +413,8 @@ void main() {
   int kd = int(floor(data.w * 255.0 + 0.5));
   float h = 0.0;
   if (kd == 10) { h = waveHeight(wp.xz, uTime); wp.y += h; }
-  if (kd == 58) {
+  if (kd == 58 || kd == 59) {
+    if(kd==59) h=-1.;
     float wind = gust(wp.xz);
     wp.xyz += vec3(.19, .053*sin(wp.x+wp.z+2.7*uTime), .082)*wind;
     kd = 2;
@@ -422,6 +431,19 @@ const WORLD_FRAG = /* glsl */ `
 ${PULSE_GLSL}
 ${EDGE_GLSL}
 ${SURFACE_GLSL}
+#ifdef NEEDLES
+uniform sampler2D uTwig;
+varying vec2 vTwig;
+varying float vTint;
+#endif
+#ifdef DRY_LEAF
+varying float vOchre;
+#endif
+#ifdef FIELD_BLADES
+varying vec3 vLeaf;
+#endif
+uniform sampler2D uSoil;
+uniform float uSoilScale;
 uniform sampler2D uLake;
 uniform vec4 uLakeView;
 uniform vec4 uDisc[${DISC_SLOTS}]; // contact shade: x, z, cos, sin (game/groundShade.js)
@@ -458,6 +480,13 @@ void main() {
   float camD = length(toCam);
   if (dot(Nrm, toCam) < 0.0) Nrm = -Nrm;
   int k = int(vKind + 0.5); // (an interpolated constant can land a hair under the integer)
+  #ifdef NEEDLES
+    vec3 twig=texture2D(uTwig,vTwig).rgb;
+    if (twig.r<.31+smoothstep(61.,81.,camD)*.71) discard;
+  #else
+    if (k==2 && vWave<-.5 && uLakeView.x>=0. && uDetail>0. && uSoilScale>0. && camD<66. &&
+        hash13(floor(vWorld*3.))>=smoothstep(45.,66.,camD)) discard;
+  #endif
   if (uLakeView.x < 0. && (k == 10 || vWorld.y < uLakeView.y - .015)) discard;
   // chain-link (kind 50): the diamonds are cut out of the panel here; what's left is wire. Finer than a pixel,
   // it breaks up into grain instead of shimmering
@@ -488,15 +517,67 @@ void main() {
     dayC=mix(DC[0]*vec3(.87,.9,.9),dayC,worn);
   }
 
+  if (k == 60) { base=vec3(.57,.48,.37); dayC=vec3(.45,.32,.18); }
   if (k == 57) { base = KC[1]; dayC = vec3(.68,.65,.56); }
   vec3 V = toCam / max(camD,.0001);
   vec2 uv = planeUV(vLocal);
   float gloss = finishGloss(k);
   float detail = uDetail * (1. - smoothstep(25., 68., camD));
-  dayC = weather(dayC, uv, k, detail, gloss);
+  #ifdef NEEDLES
+    dayC=mix(vec3(.027,.062,.047),vec3(.11,.18,.082),twig.g)*vTint;
+    dayC=mix(dayC,vec3(.082,.055,.038),twig.b);
+    base=vec3(.21,.32,.32)*vTint;
+  #elif defined(DRY_LEAF)
+    float rib=abs(vLocal.x);
+    float midrib=1.-smoothstep(.005,.022,rib);
+    float vein=abs(fract((vLocal.z-.59*rib)*6.7)-.5);
+    float lateral=1.-smoothstep(.012,.053,vein);
+    vec3 dry=mix(vec3(.13,.16,.044),vec3(.78,.32,.034),vOchre);
+    dayC=dry*(.68+.21*vLocal.z+.74*rib)+vec3(.27,.18,.062)*(midrib+.42*lateral);
+    base=vec3(.44,.55,.56);
+  #elif defined(FIELD_BLADES)
+    float bladeTip=vLeaf.x;
+    vec3 pigment=mix(vec3(.054,.103,.057),vec3(.245,.29,.098),smoothstep(.08,1.15,vLeaf.y));
+    pigment=mix(pigment,vec3(.35,.25,.12),smoothstep(1.02,1.32,vLeaf.y));
+    dayC=pigment*(.26+bladeTip*.99+.31*pow(bladeTip,6.));
+    dayC*=.9+.2*abs(vLeaf.z)+.21*exp(-abs(vLeaf.z)*13.);
+    base=mix(vec3(.028,.046,.048),vec3(.20,.32,.36),bladeTip*bladeTip);
+  #else
+    dayC = weather(dayC, uv, k, detail, gloss);
+  #endif
+  float pool = 0.;
+  bool ground = k==0 || k==54 || k==56;
+  if (ground && uSoilScale > 0. && detail > .001) {
+    vec4 soil = textureLod(uSoil, vWorld.xz*uSoilScale+.5, 0.);
+    vec4 floorGrain = textureLod(uPrint, vWorld.xz*.58, max(0.,log2(max(.01,camD*.24))));
+    float grit = floorGrain.b-.5;
+    float water = soil.r + .22*(floorGrain.r-.5) + .08*grit;
+    float mud = smoothstep(.5,.67,water);
+    float pine = smoothstep(.37,.65,soil.b+.18*grit);
+    float stone = smoothstep(.43,.67,soil.g+.24*grit);
+    pool = smoothstep(.71,.79,water)*smoothstep(.955,.999,Nrm.y);
+    vec3 turf = mix(vec3(.079,.126,.069),vec3(.143,.088,.048),pine);
+    turf += pine*floorGrain.a*vec3(.26,.17,.065);
+    turf = mix(turf,vec3(.179,.16,.134)*(.77+grit*.88+.46*floorGrain.g),stone);
+    turf = mix(turf,vec3(.066,.045,.032),mud);
+    turf = mix(turf,vec3(.132,.137,.134),soil.a);
+    turf *= .56+.72*floorGrain.r+grit*(.68+stone*.45);
+    dayC = mix(dayC,(dayC*.37+turf*.76)*(1.-.77*pool),detail);
+    gloss = (.03+.13*stone+.32*mud+.89*pool+.19*soil.a)*detail;
+  }
+  if (k==3 || k==4 || k==1 || k==57) {
+    float wet = textureLod(uPrint,uv*.39,1.).r;
+    gloss = (.075 + .35*smoothstep(.35,.68,wet)) * (k==3 ? 1. : .68);
+    dayC *= 1. - detail*gloss*.43;
+  }
   // Very small capillary waves, on top of the travelling rings made by footsteps.
   // Only tilt the reflected sky. Echo and gameplay keep the geometric normal.
   vec3 waterN = Nrm;
+  if (gloss > .01 && detail > .001) {
+    vec2 bump = textureLod(uPrint,uv*1.15,max(0.,log2(max(.01,camD*.36)))).rb-.5;
+    vec3 variation = abs(Nrm.y)>.65 ? vec3(bump.x,0.,bump.y) : vec3(bump.x,bump.y,bump.x);
+    waterN = normalize(Nrm+variation*(.22-.19*pool)*detail);
+  }
   if (k == 10 && detail > .001) {
     vec2 w = vWorld.xz, drift = vec2(.021, -.034)*uTime;
     vec2 chop = textureLod(uPrint,w*vec2(.21,.57)+drift,1.).rb
@@ -519,6 +600,7 @@ void main() {
 
   float ring;
   vec3 L = sonarLight(vWorld, Nrm, ring);
+  vec3 echo = L;
   vec3 lamp = lampLight(vWorld, Nrm);
   vec3 glow = glowLight(vWorld, Nrm);
   vec3 flare = flareLight(vWorld, Nrm);
@@ -527,7 +609,11 @@ void main() {
   L += vec3(uSelfLit);
 #endif
 
-  float edge = wire > 0.0 ? 0.85 : edgeFactor(vBary, k == 0 ? 0.75 : 1.0);
+  #if defined(NEEDLES) || defined(FIELD_BLADES) || defined(DRY_LEAF)
+    float edge = 0.;
+  #else
+    float edge = wire > 0.0 ? 0.85 : edgeFactor(vBary, k == 0 ? 0.75 : 1.0);
+  #endif
   float distEdge = 1.0 - smoothstep(14.0, 90.0, camD) * 0.82;
   float grazing = smoothstep(0.02, 0.25, abs(dot(Nrm, V)));
   edge *= distEdge * mix(0.3, 1.0, grazing);
@@ -535,22 +621,42 @@ void main() {
   float dash = hash13(floor(vWorld * 9.0));
   edge *= 0.4 + 0.6 * smoothstep(0.12, 0.62, dash);
   if (k == 54 || k == 56) edge = 0.0;
-  if (k == 0) edge *= 0.6; // the ground grid stays a whisper
+  if (k == 0) edge *= .055;
+  if (k == 55) edge *= .12;
 
   // point-cloud faces: mostly black with sparse specks (averaged out in the distance)
-  float st = hash13(floor(vWorld * 16.0));
+  float st = hash13(floor(vWorld * 32.0));
   float speck = mix(smoothstep(0.80, 0.97, st), 0.11, smoothstep(9.0, 38.0, camD));
-  float face = (k == 0 ? 0.03 : 0.045) + speck * (k == 0 ? 0.2 : 0.3);
+  float face = (k == 0 ? .045 : .066) + speck * (k == 0 ? .14 : .18);
   if (k == 10) {
     face = 0.1 + 0.08 * sin(vWorld.x * 1.7 + uTime * 1.3) * sin(vWorld.z * 1.3 - uTime * 0.9);
   }
   float edgeGain = (k == 5 ? 1.75 : 1.4);
 
-  vec3 col = base * L * (face + edge * edgeGain);
+  // A fixed 3D sampling lattice. A return sticks to the wall as you turn.
+  // Fine elevation bands on trunks blend out before becoming subpixel.
+  float rim = pow(1.-clamp(dot(Nrm,V),0.,1.),2.);
+  float layer = vWorld.y*9. + .19*sin(vWorld.x*2.7+vWorld.z*.62);
+  float aa = max(.01,fwidth(layer));
+  float scan = (1.-smoothstep(.025,.045+aa,abs(fract(layer)-.5)))*(1.-smoothstep(.18,.75,aa));
+  vec3 xyz = vWorld*19.;
+  vec3 cell = fract(xyz)-.5;
+  float point = 1.-smoothstep(.13,.41+min(.3,camD*.012),length(cell));
+  float dust = (.12+point)*(.18+.82*smoothstep(.32,.94,hash13(floor(xyz))));
+  float silver = (ground ? .31 : .73)*dust + (ground ? .04 : .145)*scan;
+  silver += (ground ? .065 : .39)*rim + pool*.18;
+  if (k==55) silver *= .35;
+  vec3 col = base * (L-echo) * (face + edge * edgeGain);
+  vec3 returnC = mix(base,vec3(.38,.63,.74),.38);
+  col += echo * returnC * (face + silver + edge*edgeGain*.84);
+  col += vec3(.24,.63,.88)*ring*(.22 + silver + .67*point + .33*rim);
+  #ifdef FIELD_BLADES
+    col *= .09+.59*pow(bladeTip,3.);
+  #endif
   col += base * flare * (0.26 + 0.2 * st); // a flare fills surfaces, red, everywhere it reaches
   col += vec3(0.78, 0.85, 0.9) * ring * edge * 0.42;
   // rare sparkles on the wavefront
-  float sp = step(0.993, hash13(floor(vWorld * 11.0) + floor(uTime * 14.0)));
+  float sp = step(0.993, hash13(floor(vWorld * 11.0)));
   col += base * sp * ring * 1.1;
   // in a lamp's light (or a glow stick's) the forest is simply there, in its own colours, the way it was
   // in the morning: you can see where you are. (alpha tells the post pass to leave these colours alone)
@@ -567,7 +673,20 @@ void main() {
       vec3 l = uGlow[i].xyz - vWorld;
       glint += pow(max(dot(r,l/max(.001,length(l))),0.), 18.) * min(1.,uGlow[i].w);
     }
+    for (int i=0; i<MAXL; ++i) {
+      if (uLamp[i].w <= .001) continue;
+      vec3 l = uLamp[i].xyz-vWorld;
+      glint += pow(max(dot(r,l/max(.001,length(l))),0.),mix(24.,94.,pool))*min(1.,uLamp[i].w);
+    }
     seen += near * detail * (k == 10 ? .92 : gloss) * (.28*fresnel+.55*glint);
+  }
+  if(k==60) {
+    for(int i=0;i<MAXL;i++) {
+      if(uLamp[i].w>.001 && distance(vWorld,uLamp[i].xyz)<.16) {
+        seen=vec3(3.9,1.93,.74)*min(1.,uLamp[i].w);
+        nat=1.;
+      }
+    }
   }
   if (k == 10) seen *= 0.75 + 0.5 * face; // water still moves
   col = mix(col, seen + col * 0.35, nat);
@@ -651,7 +770,9 @@ void main() {
     day = mix(day, fogC, fog);
     col = mix(col, day + col * 0.3, uDawn);
   }
-  gl_FragColor = vec4(col * (1.0 - shade), 1.0 - nat * 0.95);
+  // Negative alpha is reserved for a lit, shallow pool in the HDR target.
+  float mirror = pool*detail*max(uDawn,nat)*(.25+.58*fresnel)*(1.-smoothstep(10.,23.,camD));
+  gl_FragColor = vec4(col * (1.0 - shade), mirror>.01 ? -mirror : 1.0-nat*.95);
 }
 `;
 
@@ -669,6 +790,7 @@ export function createWorldMaterial() {
 // blood-red wire, with burning eyes. Premultiplied blending: rgb adds light, alpha darkens.
 // The vertices shiver and the silhouette tears in horizontal slices — it is never quite still.
 const GHOST_VERT = /* glsl */ `
+varying vec3 vSculpt;
 attribute vec4 data;
 uniform float uTime;
 uniform float uJitter;
@@ -678,6 +800,7 @@ varying float vKind;
 float gh(float n) { return fract(sin(n) * 43758.5453); }
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
+  vSculpt = normal;
   float tq = floor(uTime * 16.0);
   float vh = dot(floor(position * 37.0), vec3(1.0, 57.0, 113.0));
   wp.xyz += (vec3(gh(vh + tq), gh(vh + tq + 19.1), gh(vh + tq + 41.7)) - 0.5) * 0.04 * uJitter;
@@ -699,6 +822,13 @@ uniform vec3 uColor;
 uniform float uAlpha;
 uniform float uFlash;
 uniform float uFull;
+uniform bool uBeast;
+uniform bool uSculpt;
+uniform vec4 uGlow[${GLOW_SLOTS}];
+uniform vec4 uGlowC[${GLOW_SLOTS}];
+uniform vec4 uLamp[${LAMP_SLOTS}];
+uniform sampler2D uPrint;
+varying vec3 vSculpt;
 uniform float uBody;
 uniform vec3 uDye[4]; // a teammate's clothes: headwear main / accent, outfit main / accent
 uniform float uDyeK;
@@ -712,7 +842,8 @@ void main() {
   vec3 Nrm = Ncl > 1e-12 ? Ncr / Ncl : vec3(0.0, 1.0, 0.0); // (a sliver thinner than a pixel has no normal: no NaN)
   vec3 toCam = uCam - vWorld;
   float camD = length(toCam);
-  float facing = abs(dot(Nrm, toCam / camD));
+  if (uSculpt && dot(vSculpt,vSculpt)>.01) Nrm=normalize(vSculpt);
+  float facing = abs(dot(Nrm, toCam / max(camD,.0001)));
   float edge = edgeFactor(vBary, 1.1);
   int k = int(vKind + 0.5); // (an interpolated constant can land a hair under the integer)
   vec3 c = uColor;
@@ -736,9 +867,47 @@ void main() {
   vec3 col = c * edge * 2.3 + fillC * fillK * (0.05 + 0.2 * facing * facing + uFull * (0.32 + 0.45 * facing));
   float a = clamp(uAlpha * uBody * (1.0 - edge * 0.65), 0.0, 0.93);
   if (k == 9) { col = vec3(3.6, 2.7, 2.3); a = 0.0; } // eyes burn
+  if (uBeast && k!=9) {
+    // At a lamp the eye sockets stay black and the ridge of bone takes
+    // a cold rim. In an echo preserve the silhouette and the red outline.
+    float lit = smoothstep(.02,.51,uFull);
+    float ridge = pow(1.-clamp(facing,0.,1.),2.);
+    vec3 ivory = k==8 ? vec3(.51,.44,.32) : vec3(.095,.047,.044);
+    float side = max(0.,dot(Nrm,vec3(-.57,.79,.19)));
+    vec3 wet = vec3(.34,.72,.92)*ridge*(.39+.61*side);
+    vec3 shell = ivory*(.14+.52*side)+wet*1.1;
+    if (uSculpt) {
+      // Only applies to the already visible pose. A backlit jaw has a dark
+      // cheek and a rim tinted by the local lamp or chemical stick.
+      vec3 V=toCam/max(camD,.001);
+      vec3 R=reflect(-V,Nrm);
+      vec3 light=vec3(0.);
+      for(int i=0;i<${GLOW_SLOTS+LAMP_SLOTS};i++) {
+        vec4 src;
+        vec3 hue;
+        if(i<${GLOW_SLOTS}) {src=uGlow[i]; hue=uGlowC[i].rgb;}
+        else {src=uLamp[i-${GLOW_SLOTS}]; hue=vec3(1.,.61,.3);}
+        if(src.w<=.001) continue;
+        vec3 L=src.xyz-vWorld;
+        float len=max(.01,length(L));
+        L/=len;
+        light+=hue*min(1.,src.w/(1.+len*len*.26))*
+            (ivory*.73*max(.0,dot(L,Nrm))+.35*pow(max(0.,dot(L,R)),26.)+.39*ridge);
+      }
+      vec4 grain=textureLod(uPrint,vWorld.xy*1.6+vWorld.z*.36,clamp(log2(max(.01,camD*.52)),0.,4.));
+      shell=(shell+light)*(.58+.61*grain.r+.32*grain.b-.24*grain.g);
+    }
+    float trace = .84*edge+ridge*.58;
+    col = mix(c*(trace+.07),shell+c*(.47*trace+.045),lit);
+    if(k==6) col *= .018;
+    a = uSculpt ? smoothstep(.08,.58,uAlpha) : clamp(uAlpha*uBody*(1.-edge*.15),.0,.97);
+    if(uSculpt) col*=.9+.15*fract(sin(dot(floor(vWorld*160.),vec3(.31,12.7,43.91)))*1753.);
+    fl = mix(fl,1.,lit);
+  }
+  if (uBeast && k==9) col=vec3(6.,.24,.043);
   if (glow) { col = mix(col, fillC * 2.6 + 0.3, uDyeK); a *= 1.0 - 0.7 * uDyeK; } // a carved grin, lenses: a light of its own
   col *= uAlpha * fl * dist;
-  col += uFlash * c * edge * 2.2 * dist;
+  col += uFlash * c * edge * (uBeast ? 1.2 : 2.2) * dist;
   gl_FragColor = vec4(col, a);
 }
 `;
@@ -751,7 +920,9 @@ export function createGhostMaterial(color) {
       uColor: { value: new THREE.Color(color) },
       uAlpha: { value: 0 },
       uFlash: { value: 0 },
+      uGlow: shared.uGlow, uGlowC: shared.uGlowC, uLamp: shared.uLamp, uPrint: shared.uPrint,
       uFull: { value: 0 },
+      uBeast: { value: false }, uSculpt: { value: false },
       uBody: { value: 0.85 },
       uJitter: { value: 1 },
       uDye: { value: [new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1)] },

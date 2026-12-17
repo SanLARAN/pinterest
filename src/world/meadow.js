@@ -2,6 +2,7 @@
 // blades are decorative, never colliders or hundreds of thousands of shadow-map occluders.
 import * as THREE from 'three';
 import { RNG, smoothstep } from '../core/rng.js';
+import { GrassDetail } from './grassDetail.js';
 import { MeshBuilder, KIND } from './builder.js';
 
 export class Meadow {
@@ -32,7 +33,8 @@ export class Meadow {
       for(let i=0;i<3;i++) {
         const a=yaw+i*1.047,dx=Math.cos(a)*rng.float(.045,.095),dz=Math.sin(a)*rng.float(.045,.095),hh=h*rng.float(.7,1.15);
         q.b.identity();q.b.triN([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx*.8,y+hh,z+dz*.8],[0,1,0],KIND.TRAIL_GRASS);
-        q.weights.push(0,0,1);q.heights.push(hh,hh,hh);
+        const root=q.b.count-3;
+        for(let v=root;v<root+3;v++)q.weights.push(q.b.pos[v*3+1]>y+hh*.5?1:0);q.heights.push(hh,hh,hh);
       }
       this.tufts++;if(this.samples.length<256)this.samples.push({x,z,y,h});
     }
@@ -40,9 +42,11 @@ export class Meadow {
     // (3.1s) the forest's own vertex shader declares uTime since 3.0n (the water's swell): declared twice, the
     // grass never compiled and the field stood bare. Add only what the base shader does not already have.
     const base=w.material.vertexShader,has=(n)=>new RegExp(`uniform\\s+\\w+\\s+${n}\\b`).test(base||'');
-    const vertexShader=base?.replace('varying vec3 vWorld;',`attribute float blade;
+    const vertexShader=base?.replace('varying vec3 vWorld;',`uniform float uSoilScale;
+attribute float blade;
 attribute float bladeHeight;
 ${has('uTime')?'':'uniform float uTime;\n'}${has('uCam')?'':'uniform vec3 uCam;\n'}varying vec3 vWorld;`).replace('vWorld = wp.xyz;',`float fade=1.-smoothstep(58.,83.,distance(wp.xz,uCam.xz));
+  if (uSoilScale>0.) fade*=mix(1.,smoothstep(15.,25.,distance(wp.xz,uCam.xz)),uDetail);
   wp.y-=blade*bladeHeight*(1.-fade);
   wp.xz+=blade*fade*bladeHeight*gust(wp.xz)*vec2(.24,.115);
   wp.x+=blade*fade*.055*sin(uTime*1.7+wp.x*.72+wp.z*.43);
@@ -58,9 +62,15 @@ ${has('uTime')?'':'uniform float uTime;\n'}${has('uCam')?'':'uniform vec3 uCam;\
       geo.setIndex(indices);
       const mesh=new THREE.Mesh(geo,this.material);mesh.userData.fieldGrass=true;mesh.userData.centre=geo.boundingSphere.center.clone();mesh.userData.lowCount=lowCount;mesh.userData.fullCount=q.b.count;w.scene.add(mesh);this.meshes.push(mesh);this.vertices+=q.b.count;
     }
+    if(w.footing && base && w.material.uniforms?.uDetail) this.detail=new GrassDetail(this);
     return this;
   }
-  update(camera) {
+  disposeDetail() {
+    this.detail?.dispose();
+    if (this.material!==this.world.material) this.material.dispose();
+  }
+  update(camera,player) {
+    this.detail?.update(camera,player);
     for(const m of this.meshes){const p=m.userData.centre,d=Math.hypot(p.x-camera.position.x,p.z-camera.position.z);m.visible=d<110;m.geometry.setDrawRange(0,d>55?m.userData.lowCount:m.userData.fullCount);}
   }
 }

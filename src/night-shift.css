@@ -1,0 +1,93 @@
+/* A portable recorder, the workshop book and a dying work light. */
+#menu {
+  --hm-ink: #c3d1cf;
+  --hm-ink-hi: #fff3da;
+  --hm-dim: #abbfc1;
+  --hm-rule: #a7b4b640;
+  --hm-faint: #9daea9;
+  background:
+    linear-gradient(90deg, #01070afc, #02090bd9 18%, #030a0c53 42%, transparent 65%),
+    radial-gradient(ellipse at 63% 55%, transparent 30%, #02080a36 65%, #000b 100%);
+}
+#menu .title-block { position:relative; isolation:isolate; }
+#menu .title {
+  color:var(--bone); letter-spacing:.074em;
+  background:repeating-linear-gradient(172deg, #efe7d8 0 4px,#c3bcaf 5px,#dfd6c6 6px 11px);
+  background-clip:text; -webkit-text-fill-color:transparent;
+  filter:drop-shadow(2px 3px 1px #68160f99); text-shadow:none;
+}
+#menu .signal {
+  position:absolute; width:112%; height:24px; left:-6%; top:53%; z-index:-1;
+  color:var(--red); opacity:.64; filter:drop-shadow(0 0 4px #f04423);
+}
+#menu .tagline { color:#b6c8c9; letter-spacing:.19em; }
+#menu .menu-shift { color:#c49b71; }
+#menu .menu-shift::before, #homeRoomCaption::before {
+  content:""; display:inline-block; width:6px; height:6px; border-radius:50%;
+  margin:0 10px 1px 0; background:#fe4834; box-shadow:0 0 9px var(--red);
+}
+#menu .home-item::before { width:3px; height:60%; top:20%; margin:0; box-shadow:0 0 11px #fc281cbd; }
+#menu .home-item::after {
+  background:linear-gradient(90deg,#6e140f9c, #62181336 56%,transparent 100%);
+  border-image:linear-gradient(90deg,#dc503e66,transparent 83%) 1;
+  border-block:1px solid;
+}
+#menu .home-item .hi-label { text-shadow:0 1px 5px #000; }
+#menu .home-item:focus-visible { outline:1px dashed #f8d7ac; outline-offset:2px; }
+#menu .home-rule { background:linear-gradient(90deg,#8c979766,transparent 90%); }
+#menu #micPanel .chip, #menu #langBtn { border-radius:2px; background:#051011af; border-color:#9caca659; color:#cdd7cb; }
+#menu :is(.chip,.social-add,.link):focus-visible, #pause button:focus-visible,
+#settings :is(select,button,input):focus-visible { outline:2px solid #edc583; outline-offset:2px; }
+#menu .menu-wrap > #socialDock {
+  border-radius:1px; border:1px solid #798b8c44; border-left:2px solid #ac8354;
+  background:linear-gradient(116deg,#131e1ff0,#04080ad9);
+}
+#menu .social-portrait, #menu .social-add { border-radius:1px; }
+#menu .social-name { color:var(--bone); }
+#menu .social-tag, #menu .social-heading { color:#aabeba; }
+#menu #homeRoomCaption { letter-spacing:.22em; color:#c2d0cb; opacity:.86; }
+#menu #homeRoomCaption::before { background:var(--amber); box-shadow:0 0 8px #c46c22; }
+#menu .news:not(.folded) { background:#061012fa; border-color:#bca48369; }
+#menu #btnAtlas:focus-visible { outline:1px dashed var(--amber); outline-offset:5px; }
+#pause { background:radial-gradient(ellipse at 50% 40%,#09121370,#020709f7); }
+#pause .center-panel,#settings .panel {
+  border-radius:1px; background:linear-gradient(131deg,#111919fa,#03080aeb 75%);
+  border:1px solid #a7b4b635; border-top:2px solid #942d22; box-shadow:0 24px 92px #000a;
+}
+#pause .btn { border-radius:1px; }
+#pause .primary { border-color:#963b2b; color:#fff0d6; background:linear-gradient(90deg,#761a14b3,#35110d96); }
+#pause .primary:hover { background:#89241b; }
+#pauseStats { color:#c2cecc; }
+#lens { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#lens[hidden] { display:none; }
+#hud #use {
+  --done:0;
+  white-space:normal; width:max-content; max-width:min(86vw,670px); text-align:center;
+  letter-spacing:.12em; padding:4px 14px; line-height:1.45; color:#f7ecdb; background:#030708cc;
+  border-inline:1px solid #dfb46f88; text-shadow:0 1px 4px #000;
+}
+#hud #use::after {
+  content:""; position:absolute; left:0; right:0; bottom:0; height:2px;
+  transform-origin:left; transform:scaleX(var(--done)); background:var(--amber); box-shadow:0 0 6px #ff8d3380;
+}
+#hud #use.blocked { color:#ecbc84; border-color:var(--red); }
+#hud #pulse { top:calc(50% + 97px); }
+#hud #hint { color:#e7e4d7; background:linear-gradient(90deg,transparent,#030709bd 12% 88%,transparent); padding:6px 18px; line-height:1.55; }
+#crosshair .bearing { stroke:#bed6d6; opacity:.24; transition:opacity .15s; }
+#crosshair[data-zone="s"] .bearing { stroke:var(--red); opacity:1; }
+body.can-use #crosshair .bearing { opacity:1; stroke:var(--amber); }
+#hud #stam { height:2px; background:#081312ae; }
+#hud #stamFill { background:#add1ce; box-shadow:0 0 6px #a0ded999; }
+#hud #stam.low #stamFill { background:var(--red); }
+#hud #noiseRing { stroke:#c2eaed; }
+#hud #crosshair[data-zone="s"] #noiseRing { stroke:var(--red); }
+#hud #alert.danger { text-shadow:0 0 15px #8e1309,0 1px 3px #000; }
+@media (max-width:680px) {
+  #menu { background:linear-gradient(90deg,#02090afc,#020a0c99 65%,#02070a3b); }
+  #menu .title { letter-spacing:.055em; }
+  #hud #use { font-size:11px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #hud #crosshair svg, #hud #ripple, #menu .title, #menu .home-item .hi-label { animation:none; transition:none; }
+  #hud #ripple { display:none; }
+}

@@ -33,6 +33,10 @@ export function dinghy(b) {
 // directly beneath a crown, and the world material culls back faces.
 export function spruce(b, trunkH, layers, radius, phase) {
   b.cylinder(6, .255, .075, trunkH + (layers - 1) * 1.26, KIND.BARK, { capTop: false });
+  for (let i=0;i<4;i++) {
+    const a=phase+1.57*i;
+    b.limb([0,.78,0],[.84*Math.sin(a),.15,.84*Math.cos(a)],.133,.035,KIND.BARK,4);
+  }
   let y = trunkH, r = radius;
   for (let i = 0; i < layers; i++) {
     const n = 16 - i * 2, ph = phase + 1.71 * i;
@@ -49,8 +53,8 @@ export function spruce(b, trunkH, layers, radius, phase) {
     }
     for (let j = 0; j < n; j++) {
       const a = rim[j], c = rim[(j+1)%n];
-      b.tri(c, a, tip, KIND.CROWN, j % 2 ? 2 : 4);
-      b.tri(hub, a, c, KIND.CROWN, 5);
+      b.tri(c, a, tip, KIND.CANOPY, j % 2 ? 2 : 4);
+      b.tri(hub, a, c, KIND.CANOPY, 5);
     }
     y += h * .49;
     r *= .756;

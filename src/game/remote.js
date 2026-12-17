@@ -202,7 +202,7 @@ export class RemotePlayer {
             const w = this.game.world;
             const depth = w.water && !w.onWalk(this.x, this.z, 0) ? w.water.depth(this.x, this.z) : 0; // 3.0k
             const ug = w.undergrowth?.probe(this.x, this.z); // (4.0) through a bush: you hear it rustle
-            this.game.audio.mateStep(this.x, this.y + 0.1, this.z, this.carrying ? 0.62 : this.sprinting ? 0.85 : 0.4, depth, ug ? ug.k : 0, !!ug?.dry);
+            this.game.audio.mateStep(this.x, this.y + 0.1, this.z, this.carrying ? 0.62 : this.sprinting ? 0.85 : 0.4, depth, ug ? ug.k : 0, !!ug?.dry, this.game.world.footing?.at(this.x,this.z));
             // (3.0n) a friend in the water pushes it too, in the same field your own boot writes to
             if (this.game.waves) waterKick(this.game.waves, w, this.x, this.z, this.game.time || 0, this.sprinting ? 'run' : this.crouching ? 'tap' : 'step', 0.7 + 0.5 * Math.min(1, depth / 0.7));
           }
