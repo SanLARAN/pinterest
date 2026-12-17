@@ -386,9 +386,9 @@ export class World {
       b.limb([0,h-.98,0],[.89,h+.52,.35],.08,.04,KIND.BIRCH,4);
       b.limb([0,h-.6,0],[-.7,h+.94,.23],.071,.032,KIND.BIRCH,4);
       b.place(x, y - 0.3 + (h + 1.2) * s, z, 0, ry, 0, s);
-      b.rock(1.9, () => r2.next(), KIND.LEAF, 0.4, 0.85);
+      b.rock(1.9, () => r2.next(), KIND.CROWN, 0.4, 0.85);
       b.place(x + 0.6 * s, y - 0.3 + (h + 0.2) * s, z + 0.4 * s, 0, ry + 1, 0, s * 0.7);
-      b.rock(1.6, () => r2.next(), KIND.LEAF, 0.4, 0.8);
+      b.rock(1.6, () => r2.next(), KIND.CROWN, 0.4, 0.8);
     });
     this.col.circle(x, z, 0.24 * s, 7 * s, CAP.TREE);
   }

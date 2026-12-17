@@ -19,6 +19,7 @@ export const KIND = {
   SHARD: 11,
   TRAIL: 54, TRAIL_GRASS: 55, TRAIL_RUT: 56,
   BIRCH: 57,
+  CROWN: 58, // foliage moved by wind, shaded as LEAF
 };
 
 const _q = new THREE.Quaternion();

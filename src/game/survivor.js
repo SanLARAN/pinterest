@@ -7,9 +7,11 @@
 //   13 / 14 = headwear main / accent, 15 / 16 = outfit main / accent, 17 / 18 = a light in the accent colour
 import * as THREE from 'three';
 import { MeshBuilder, KIND } from '../world/builder.js';
-import { RNG, clamp, lerp } from '../core/rng.js';
+import { RNG, clamp, lerp, smoothstep } from '../core/rng.js';
 import { cleanFit, shapeKey } from './outfit.js';
 import { screenRects } from './screenFace.js';
+import { CFG } from '../core/config.js';
+import { hipHeight, soleProfile, walkFeet } from './stride.js';
 
 export const DYE = { HA: 13, HB: 14, BA: 15, BB: 16, HG: 17, BG: 18 };
 const { HA, HB, BA, BB, HG } = DYE;
@@ -89,13 +91,26 @@ function hands(R, kind = KIND.FLESH, r = 0.042, h = 0.06) {
   for (const L of ['L', 'R']) part(R, R.nodes['el' + L], (b) => { b.place(0, -0.305, 0.066); b.octa(r, h, kind); });
 }
 // sleeves, trousers and boots: per side, (b, s) with s = -1 / +1
-function limbs(R, { upper, fore, thigh, shin }) {
+function limbs(R, { upper, fore, thigh, shin, boot }) {
   for (const s of [-1, 1]) {
     const L = s < 0 ? 'L' : 'R';
     if (upper) part(R, R.nodes['sh' + L], (b) => upper(b, s));
     if (fore) part(R, R.nodes['el' + L], (b) => fore(b, s));
     if (thigh) part(R, R.nodes['th' + L], (b) => thigh(b, s));
     if (shin) part(R, R.nodes['kn' + L], (b) => shin(b, s));
+    if (boot) {
+      // Outfits describe the shoe in shin coordinates. Move only its pivot,
+      // preserving both the bind pose and the vertex budget of an echo.
+      const ankle = node(R, 'ankle' + L, R.nodes['kn' + L], ...SHIN);
+      part(R, ankle, (b) => boot(b, s));
+      const { pos } = R.parts[R.parts.length-1].arr;
+      for (let i=0; i<pos.length; i+=3) {
+        pos[i+1] -= SHIN[1];
+        pos[i+2] -= SHIN[2];
+      }
+      ankle.userData.profile = soleProfile(pos);
+      ankle.userData.sole = ankle.userData.profile[2];
+    }
   }
 }
 // how far the clothes already hung on a bone reach to the front (dir = 1) or the back (dir = -1), between two
@@ -135,7 +150,8 @@ const BODY = {
       upper: (b, s) => { b.identity(); b.limb([0, 0, 0], [s * 0.04, -0.3, 0.02], 0.058, 0.048, BA, 5); },
       fore: (b) => { b.identity(); b.limb([0, 0, 0], FORE, 0.048, 0.04, BA, 5); },
       thigh: (b) => { b.identity(); b.limb([0, 0, 0], THIGH, 0.075, 0.06, KIND.WOOD, 5); },
-      shin: (b) => { b.identity(); b.limb([0, 0, 0], SHIN, 0.06, 0.047, KIND.WOOD, 5); b.place(0, -0.44, 0.05); b.box(0.11, 0.08, 0.25, KIND.ROCK); },
+      shin: (b) => { b.identity(); b.limb([0, 0, 0], SHIN, 0.06, 0.047, KIND.WOOD, 5); },
+      boot: (b) => { b.place(0, -0.44, 0.05); b.box(0.11, 0.08, 0.25, KIND.ROCK); },
     });
     hands(R);
   },
@@ -190,6 +206,8 @@ const BODY = {
       shin: (b) => {
         b.identity(); b.limb([0, 0, 0], [0, -0.22, 0], 0.062, 0.056, BB, 5);
         b.identity(); b.limb([0, -0.2, 0], SHIN, 0.062, 0.058, KIND.ROCK, 5); // the kirza boot-leg
+      },
+      boot: (b) => {
         b.place(0, -0.44, 0.04); b.box(0.105, 0.075, 0.24, KIND.ROCK); // the boot
         b.place(0, -0.475, 0.04); b.box(0.11, 0.02, 0.25, KIND.WOOD); // its sole
       },
@@ -220,6 +238,8 @@ const BODY = {
       thigh: (b) => { b.identity(); b.limb([0, 0, 0], THIGH, 0.078, 0.064, KIND.WOOD, 5); },
       shin: (b) => {
         b.identity(); b.limb([0, -0.04, 0], [0, -0.41, -0.02], 0.078, 0.072, KIND.ROCK, 6); // valenki
+      },
+      boot: (b) => {
         b.place(0, -0.43, 0.04); b.box(0.13, 0.09, 0.24, KIND.ROCK);
       },
     });
@@ -258,6 +278,8 @@ const BODY = {
       shin: (b) => {
         b.identity(); b.limb([0, 0, 0], [0, -0.2, 0], 0.078, 0.07, BA, 6);
         b.limb([0, -0.18, 0], [0, -0.41, -0.02], 0.082, 0.078, BB, 6); // rubber boots
+      },
+      boot: (b) => {
         b.place(0, -0.44, 0.045); b.box(0.135, 0.09, 0.26, BB);
       },
     });
@@ -317,6 +339,8 @@ const BODY = {
           const a = (i / 3) * PI * 2 + s * 0.5;
           spike(b, Math.cos(a) * 0.04, -0.33, Math.sin(a) * 0.035, a, 2.45, 0.02, 0.085, BB);
         }
+      },
+      boot: (b) => {
         b.place(0, -0.44, 0.05); b.box(0.115, 0.08, 0.25, KIND.BARK);
       },
     });
@@ -363,6 +387,8 @@ const BODY = {
       shin: (b) => {
         b.identity(); b.limb([0, 0.02, 0], [0, -0.08, -0.002], 0.054, 0.052, KIND.FLESH, 6); // the knee
         b.limb([0, -0.065, -0.002], [0, -0.41, -0.02], 0.058, 0.046, KIND.ROCK, 6); // knee socks
+      },
+      boot: (b) => {
         b.place(0, -0.445, 0.04); b.box(0.105, 0.065, 0.22, KIND.BARK); // loafers
       },
     });
@@ -420,6 +446,8 @@ const BODY = {
           const a = (i / 7) * PI * 2;
           tuft(b, Math.cos(a) * 0.05, -0.34, Math.sin(a) * 0.05, a + PI / 2, 2.2, 0.04, 0.05, BA);
         }
+      },
+      boot: (b) => {
         b.place(0, -0.43, 0.045, 0, 0, 0, 1, 0.7, 1.35); b.octa(0.07, 0.07, BA); // a paw
         b.place(0, -0.46, 0.12, 0.6, 0, 0, 1, 0.5, 1); b.octa(0.03, 0.02, BB); // its toe bean
       },
@@ -480,6 +508,8 @@ const BODY = {
       shin: (b) => {
         b.identity(); b.limb([0, 0, 0], SHIN, 0.065, 0.055, BA, 5);
         for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; rag(b, Math.cos(a) * 0.06, -0.12, Math.sin(a) * 0.06, a, 0.2, 0.025); }
+      },
+      boot: (b) => {
         b.place(0, -0.44, 0.05); b.box(0.12, 0.08, 0.25, KIND.BARK);
       },
     });
@@ -511,6 +541,8 @@ const BODY = {
       thigh: (b) => { b.identity(); b.limb([0, 0, 0], THIGH, 0.07, 0.058, KIND.ROCK, 5); },
       shin: (b) => {
         b.identity(); b.limb([0, -0.02, 0], [0, -0.41, -0.02], 0.068, 0.062, KIND.ROCK, 6); // tall boots
+      },
+      boot: (b) => {
         b.place(0, -0.44, 0.05); b.box(0.12, 0.085, 0.26, KIND.ROCK);
       },
     });
@@ -549,6 +581,8 @@ const BODY = {
       shin: (b) => {
         b.identity(); b.limb([0, 0.02, 0], [0, -0.06, 0], 0.088, 0.088, KIND.METAL, 6); // the knee ring
         b.limb([0, -0.04, 0], [0, -0.38, -0.02], 0.084, 0.078, BA, 6);
+      },
+      boot: (b) => {
         b.place(0, -0.43, 0.04); b.box(0.15, 0.12, 0.28, BA); // boots
         b.place(0, -0.485, 0.04); b.box(0.155, 0.03, 0.285, KIND.ROCK);
       },
@@ -584,6 +618,8 @@ const BODY = {
       thigh: (b) => { b.identity(); b.limb([0, 0, 0], THIGH, 0.07, 0.056, BA, 5); },
       shin: (b) => {
         b.identity(); b.limb([0, 0, 0], SHIN, 0.056, 0.045, BA, 5);
+      },
+      boot: (b) => {
         b.place(0, -0.45, 0.055); b.box(0.105, 0.065, 0.26, KIND.ROCK); // dress shoes, still polished
       },
     });
@@ -648,6 +684,8 @@ const BODY = {
       thigh: (b) => { b.identity(); b.limb([0, 0, 0], THIGH, 0.074, 0.06, BB, 5); },
       shin: (b) => {
         b.identity(); b.limb([0, 0, 0], SHIN, 0.06, 0.048, BB, 5);
+      },
+      boot: (b) => {
         b.place(0, -0.445, 0.05); b.box(0.11, 0.07, 0.24, KIND.ROCK); // shoes, polished for the ward round
       },
     });
@@ -1129,6 +1167,10 @@ export function poseFur(rig, dt, moving = 0) {
 // walk cycle + crouch + lying dead
 export function poseSurvivor(rig, phase, speed, crouch, dead) {
   const n = rig.nodes;
+  n.ankleL.quaternion.identity();
+  n.ankleR.quaternion.identity();
+  n.hips.rotation.set(0,0,0);
+  n.hips.position.set(0,.94,0);
   if (dead) {
     rig.root.rotation.x = -PI / 2;
     n.hips.position.y = 0.2;
@@ -1137,7 +1179,7 @@ export function poseSurvivor(rig, phase, speed, crouch, dead) {
     n.shL.rotation.set(-2.6, 0, -0.3); n.shR.rotation.set(-0.4, 0, 0.5);
     n.elL.rotation.x = -0.2; n.elR.rotation.x = -0.35;
     n.thL.rotation.set(0.2, 0, 0); n.thR.rotation.set(-0.15, 0, 0);
-    n.knL.rotation.x = 0.4; n.knR.rotation.x = 0.1;
+    n.knL.rotation.set(.4,0,0); n.knR.rotation.set(.1,0,0);
     return;
   }
   rig.root.rotation.x = 0;
@@ -1155,6 +1197,26 @@ export function poseSurvivor(rig, phase, speed, crouch, dead) {
   // (whole rotations: a reach that turned an elbow round mustn't leave the forearm twisted afterwards)
   n.elL.rotation.set(-0.25 - amp * 0.2, 0, 0);
   n.elR.rotation.set(-0.25 - amp * 0.2, 0, 0);
+}
+
+// The opening can seek in either direction. Pose from path distance alone,
+// without carrying a spring, a random breathing phase or a previous frame.
+export function poseFilmWalk(rig, phase, speed, step = .62) {
+  poseSurvivor(rig, phase, 0, false, false);
+  const n = rig.nodes;
+  const w = clamp(speed / 1.1, 0, 1);
+  const run = smoothstep(2.5, 5, speed);
+  const swing = Math.cos(phase - .23);
+  n.hips.position.set(-.018*w*Math.sin(phase),hipHeight(phase,w,run,0,n.ankleL.userData.sole),0);
+  n.hips.rotation.y = .12*w*Math.cos(phase);
+  n.chest.rotation.set(.07*w+.21*run,-.21*w*swing,0);
+  n.head.rotation.set(-.045*w-.14*run,.09*w*swing,0);
+  walkFeet(n,phase,step,w,run,0,0,1);
+  const arms = (.31+.47*run)*w*swing;
+  n.shL.rotation.x = arms-.1*run;
+  n.shR.rotation.x = -arms-.1*run;
+  n.elL.rotation.x = -.25-.16*w-1.08*run+.09*arms;
+  n.elR.rotation.x = -.25-.16*w-1.08*run-.09*arms;
 }
 
 // (4.0) a friend's body as top games move one: a real gait instead of a pendulum, blended from smoothed
@@ -1181,9 +1243,10 @@ export function animateSurvivor(rig, st, dt) {
   A.lean = _damp(A.lean, clamp(-(st.turn || 0) * Math.min(A.sp, 6) * 0.04, -0.22, 0.22), 6, dt);
   // a sidestep turns the legs (and a step back turns them the other way round, walked backwards)
   const fwd = st.fwd || 0, side = st.side || 0, moving = Math.hypot(fwd, side) > 0.35;
-  let ang = moving ? Math.atan2(side, fwd) : 0;
-  if (Math.abs(ang) > 1.95) ang = ang > 0 ? ang - PI : ang + PI;
-  A.hipYaw = _damp(A.hipYaw, moving ? -clamp(ang, -0.85, 0.85) : 0, 7, dt);
+  const reverse = fwd < -.4 * Math.abs(side) - .2;
+  const ang = moving ? Math.atan2(reverse ? side : -side, reverse ? -fwd : fwd) : 0;
+  A.direction = _damp(A.direction ?? ang, ang, 14, dt);
+  A.hipYaw = _damp(A.hipYaw, clamp(A.direction, -.72, .72), 7, dt);
 
   const c = A.c, sprint = A.sprint, air = A.air;
   const amp = clamp(A.sp / 3.2, 0, 1.4) * (1 - air) * (1 - 0.35 * c);
@@ -1192,32 +1255,43 @@ export function animateSurvivor(rig, st, dt) {
   const idle = 1 - amp1;
   const rising = (st.vy || 0) > 0 ? 1 : 0.6;
   // pelvis
-  const bob = amp * (-0.022 * Math.cos(2 * psi) * (1 - sprint) + 0.03 * Math.cos(2 * psi) * sprint);
+  const weight = clamp(A.sp/.9,0,1);
+  const breath = Math.sin(A.t*1.76) + .27*Math.sin(A.t*3.52-.6);
   n.hips.position.set(
     -0.02 * amp1 * sp * (1 - 0.6 * sprint) + 0.012 * Math.sin(A.t * 0.6) * idle,
-    lerp(0.94, 0.62, c) + bob - 0.04 * sprint - 0.14 * land + 0.03 * air,
+    hipHeight(psi,weight,sprint,c,n.ankleL.userData.sole) - .14*land + .025*air + .0014*breath*idle,
     0,
   );
   n.hips.rotation.set(0, 0.1 * amp * cp + A.hipYaw, -0.04 * amp1 * sp + A.lean);
   // chest: lean into speed, the crouch, a run; counter-twist; breathing; the spine takes a quarter of the look
-  const leanX = 0.05 * amp + 0.22 * sprint;
-  n.chest.rotation.set(leanX + 0.55 * c + 0.08 * air + 0.25 * land - A.look * 0.25 + 0.012 * Math.sin(A.t * 1.7) * idle, -0.16 * amp * cp - A.hipYaw, -A.lean * 0.3);
-  n.head.rotation.set(-leanX * 0.7 - 0.35 * c - A.look * 0.6 - 0.15 * land, 0.08 * amp * cp + A.hipYaw * 0.15, -A.lean * 0.4);
-  // legs: L strides at ψ, R half a cycle later
-  const At = 0.5 * amp * (1 - 0.45 * c);
-  for (const [th, kn, ps, tuck, kt] of [[n.thL, n.knL, psi, 0.6, 1.05], [n.thR, n.knR, psi + PI, 0.3, 0.7]]) {
-    const s1 = Math.sin(ps), c1 = Math.cos(ps);
-    const swingK = 0.55 * amp + 0.45 * sprint * (1 - air);
-    th.rotation.set(-c1 * At - 1.1 * c - tuck * air * rising - 0.5 * land, 0, 0);
-    kn.rotation.set((s1 > 0 ? 0.12 * amp * s1 : -swingK * s1) + 1.6 * c + kt * air * rising + 0.95 * land, 0, 0);
+  const leanX = .058 * amp + .235 * sprint;
+  n.chest.rotation.set(leanX+.55*c+.08*air+.25*land-A.look*.25+.022*breath*idle,
+    -.21*amp*Math.cos(psi-.16)-A.hipYaw, -A.lean*.42+.026*amp*sp);
+  n.head.rotation.set(-leanX*.7-.35*c-A.look*.6-.15*land-.015*breath*idle,
+    .10*amp*cp+A.hipYaw*.15+.06*Math.sin(A.t*.71)*idle, -A.lean*.4);
+  const P = CFG.PLAYER;
+  const step = st.carrying ? P.stepWalk*.82 : lerp(lerp(P.stepWalk,P.stepSprint,sprint),P.stepCrouch,c);
+  walkFeet(n,psi,step,weight,sprint,c,Math.sin(A.direction),Math.cos(A.direction),st.ground);
+  if (air > .001) {
+    for (const left of [true,false]) {
+      const th = left ? n.thL : n.thR, kn = left ? n.knL : n.knR;
+      th.rotation.x = lerp(th.rotation.x, -(left ? .95 : .39)*rising, air);
+      kn.rotation.x = lerp(kn.rotation.x, (left ? 1.38 : 1.02)*rising, air);
+      const boot = left ? n.ankleL : n.ankleR;
+      boot.rotation.x = lerp(boot.rotation.x, .15, air);
+    }
   }
   // arms: counter-swing, a run's pump, out a little in the air
-  const Aa = 0.42 * amp * (1 - 0.3 * c) + 0.25 * sprint * (1 - air);
-  n.shL.rotation.set(Aa * cp - 0.15 * sprint - 0.35 * air - 0.2 * land, 0, -0.06 - 0.05 * sprint - 0.25 * air);
-  n.shR.rotation.set(-Aa * cp - 0.15 * sprint - 0.35 * air - 0.2 * land, 0, 0.06 + 0.05 * sprint + 0.25 * air);
+  const Aa = .52 * amp * (1-.43*c) + .23*sprint*(1-air);
+  const swing = Aa*Math.cos(psi-.24+.42*sprint)+.022*breath*idle;
+  const reach = -.16*sprint-.35*air-.20*land-.34*c;
+  const spread = .085+.068*sprint+.25*air+.09*c;
+  n.shL.rotation.set(swing+reach, .09*amp*sp, -spread);
+  n.shR.rotation.set(-swing+reach, .09*amp*sp, spread);
   const el = -0.22 - 0.18 * amp - 1.0 * sprint - 0.3 * c - 0.35 * air;
-  n.elL.rotation.set(el - 0.3 * sprint * Math.max(0, -cp), 0, 0);
-  n.elR.rotation.set(el - 0.3 * sprint * Math.max(0, cp), 0, 0);
+  const follow = Math.cos(psi-.53);
+  n.elL.rotation.set(el - (.20*amp+.13*sprint)*Math.max(0,-follow), 0, 0);
+  n.elR.rotation.set(el - (.20*amp+.13*sprint)*Math.max(0,follow), 0, 0);
   rig.root.rotation.x = 0;
 }
 
@@ -1225,7 +1299,7 @@ export function animateSurvivor(rig, st, dt) {
 // seat, getting up off the cot — the body never jumps to it. A jump in any joint bigger than a frame of honest
 // motion leaves an offset that dies away in ~0.25 s, so poses flow into each other (the technique top games use
 // to blend animations without a blend tree). Call once a frame, after everything that poses the rig.
-const SETTLE = ['hips', 'chest', 'head', 'shL', 'shR', 'elL', 'elR', 'thL', 'thR', 'knL', 'knR'];
+const SETTLE = ['hips', 'chest', 'head', 'shL', 'shR', 'elL', 'elR', 'thL', 'thR', 'knL', 'knR', 'ankleL', 'ankleR'];
 export function settleRig(rig, dt) {
   const n = rig.nodes;
   const N = SETTLE.length * 3 + 2;
@@ -1244,7 +1318,10 @@ export function settleRig(rig, dt) {
   for (const k of SETTLE) {
     const r = n[k]?.rotation;
     if (!r) { i += 3; continue; }
-    ch(r.x, (v) => (r.x = v));
+    // The shin can clear the floor very quickly during the recovery of a run.
+    // Treating that as a pose change made the foot hang in mid-air at 30 Hz.
+    const leg = k.startsWith('kn') || k.startsWith('th') || k.startsWith('ankle');
+    ch(r.x, (v) => (r.x = v), leg && rig.anim ? .24 + 36*dt : rotThr);
     ch(r.y, (v) => (r.y = v));
     ch(r.z, (v) => (r.z = v));
   }
@@ -1318,7 +1395,8 @@ export function poseSeated(rig, driver = false, t = 0, steer = 0, sit = null) {
   n.head.rotation.set(0.05, 0, 0);
   for (const [A, s] of [['L', -1], ['R', 1]]) {
     n['th' + A].rotation.set(sit ? sit.thigh : -1.48, 0, s * 0.08);
-    n['kn' + A].rotation.x = sit ? sit.knee : 1.42;
+    n['kn' + A].rotation.set(sit ? sit.knee : 1.42, 0, 0);
+    n['ankle' + A].quaternion.identity();
     if (driver) {
       n['sh' + A].rotation.set(-1.05 + s * steer * 0.25, 0, s * 0.18);
       n['el' + A].rotation.x = -0.75;
@@ -1340,7 +1418,8 @@ export function poseRider(rig, lean = 0, steer = 0, t = 0) {
   n.head.rotation.set(-0.22, 0, 0);
   for (const [A, s] of [['L', -1], ['R', 1]]) {
     n['th' + A].rotation.set(-1.28 - lean * 0.1, 0, s * 0.16);
-    n['kn' + A].rotation.x = 1.55;
+    n['kn' + A].rotation.set(1.55, 0, 0);
+    n['ankle' + A].quaternion.identity();
     n['sh' + A].rotation.set(-1.32 + s * steer * 0.18, 0, s * 0.3);
     n['el' + A].rotation.x = -0.62;
   }
@@ -1348,16 +1427,20 @@ export function poseRider(rig, lean = 0, steer = 0, t = 0) {
 
 // (4.1) floating forward: the hips stream into the water, the head stays level, hands stroke and feet flutter.
 export function poseSwimming(rig, phase = 0) {
-  const n = rig.nodes, kick = Math.sin(phase * 2);
-  n.hips.position.set(0, 0.94, 0);
-  n.hips.rotation.set(1, 0, 0);
-  n.chest.rotation.set(-0.25, Math.sin(phase) * 0.035, 0);
-  n.head.rotation.set(-0.75, 0, 0);
+  const n = rig.nodes, roll = Math.sin(phase);
+  n.hips.position.set(.03*roll, 1.02+.026*Math.cos(phase*2), 0);
+  n.hips.rotation.set(1.02, .09*roll, 0);
+  n.chest.rotation.set(-.26, .31*roll, .08*Math.cos(phase));
+  n.head.rotation.set(-.76, -.32*roll+.28*Math.max(0,roll), -.12*roll);
   for (const [side, sign] of [['L', -1], ['R', 1]]) {
-    n['th' + side].rotation.set(sign * kick * 0.13, 0, sign * 0.08);
-    n['kn' + side].rotation.x = 0.15 + Math.max(0, sign * kick) * 0.25;
-    n['sh' + side].rotation.set(-1.7 + Math.sin(phase) * 0.45, 0, sign * (0.45 + Math.cos(phase) * 0.3));
-    n['el' + side].rotation.x = -0.5 - Math.max(0, Math.cos(phase)) * 0.45;
+    // Alternate pull, bent-elbow recovery above the water and forward entry.
+    const p = phase + (sign < 0 ? 0 : PI);
+    const recover = Math.max(0,Math.sin(p)), kick = phase*3;
+    n['th'+side].rotation.set(sign*Math.sin(kick)*.19, 0, sign*.075);
+    n['kn'+side].rotation.set(.13+.34*Math.max(0,sign*Math.sin(kick-.8)),0,0);
+    n['ankle'+side].rotation.set(.46+sign*.16*Math.sin(kick-1),0,0);
+    n['sh'+side].rotation.set(-1.33+1.22*Math.cos(p), sign*recover*.32, sign*(.38+1.31*recover));
+    n['el'+side].rotation.set(-.34-1.11*recover-.29*Math.max(0,-Math.sin(p)),0,-sign*.45*recover);
   }
 }
 

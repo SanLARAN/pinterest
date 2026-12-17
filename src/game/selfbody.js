@@ -9,6 +9,7 @@
 // УАЗ, a friend over your shoulder). In the УАЗ you sit in your seat (the driver's hands on the wheel).
 // Nothing here goes over the network: your friends see your remote body, as always.
 import { CFG } from '../core/config.js';
+import { hipHeight, walkFeet } from './stride.js';
 import { clamp, lerp } from '../core/rng.js';
 import { buildSurvivor, poseCarrier, poseFur, poseSwimming } from './survivor.js';
 import { fitKey } from './outfit.js';
@@ -88,7 +89,7 @@ export class SelfBody {
   }
 
   // every frame, once the player has moved. show: whether you could see yourself at all right now
-  place(show) {
+  place(show, dt = 1/60) {
     const rig = this.rig;
     if (!rig) return;
     const root = rig.root;
@@ -97,6 +98,10 @@ export class SelfBody {
       return;
     }
     const g = this.game, p = g.player, es = g.escape, n = rig.nodes;
+    n.ankleL.quaternion.identity();
+    n.ankleR.quaternion.identity();
+    n.knL.rotation.set(0,0,0);
+    n.knR.rotation.set(0,0,0);
     root.visible = true;
     if (es.mySeat >= 0) {
       es._seatRig(rig, es.mySeat, false, es.mySeat === 0);
@@ -109,16 +114,44 @@ export class SelfBody {
     const amp = clamp(p.speed / 3.2, 0, 1.4) * (1 - 0.5 * k);
     // (4.0) in the air the knees come up; a landing folds them for a moment
     const air = p.grounded === false ? clamp(0.35 + (p.airT || 0) * 2.5, 0, 1) : 0;
-    this._air = lerp(this._air || 0, air, 0.25);
+    this._air = lerp(this._air || 0, air, 1-Math.exp(-17*dt));
     poseSelf(rig, p.bobPhase || 0, amp * (1 - this._air), k, this._air, p.landK || 0);
-    const now = performance.now();
-    poseFur(rig, Math.min(0.1, (now - (this._t || now)) / 1000), p.speed); // (a tail behind you, as it should be)
-    this._t = now;
+    poseFur(rig, dt, p.speed);
     const carrying = !!p.carrying, part = !!es.held;
     // at a generator the body folds into the repair kneel — unless something fills the arms
     // (the wrench itself is drawn up close, by the FieldView arms, which these step aside for)
     const wk = clamp(g.workK || 0, 0, 1) * (carrying || part ? 0 : 1);
-    if (wk > 0.001) poseWork(rig, wk, (g.time || 0) + (p.bobPhase || 0) * 0.1);
+    const phase = p.bobPhase || 0;
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+    const speed = Math.hypot(p.vx || 0,p.vz || 0);
+    const fwd = speed > .15 ? (-p.vx*sy-p.vz*cy)/speed : 1;
+    const side = speed > .15 ? (-p.vx*cy+p.vz*sy)/speed : 0;
+    const smooth = 1 - Math.exp(-13*dt);
+    this._fwd = lerp(this._fwd ?? fwd,fwd,smooth);
+    this._side = lerp(this._side ?? side,side,smooth);
+    this._run = lerp(this._run || 0,p.sprinting ? 1 : 0,smooth);
+    const w = clamp(p.speed/.9,0,1);
+    if (!p.swimming) {
+      const rootY = (p.bobY || 0) + (p.viewY || 0);
+      const step = carrying ? P.stepWalk*.82 : lerp(lerp(P.stepWalk,P.stepSprint,this._run),P.stepCrouch,k);
+      const grounded = 1-this._air;
+      const stand = hipHeight(phase,w,this._run,k,n.ankleL.userData.sole) - .16*k - .07*(p.landK || 0);
+      n.hips.position.y = lerp(n.hips.position.y,stand-rootY/SCALE,grounded);
+      const l = n.thL.rotation.x, r = n.thR.rotation.x, kl = n.knL.rotation.x, kr = n.knR.rotation.x;
+      walkFeet(n,phase,step,w,this._run,k,this._side,this._fwd,null,SCALE,rootY);
+      n.thL.rotation.x = lerp(l,n.thL.rotation.x,grounded);
+      n.thR.rotation.x = lerp(r,n.thR.rotation.x,grounded);
+      n.knL.rotation.x = lerp(kl,n.knL.rotation.x,grounded);
+      n.knR.rotation.x = lerp(kr,n.knR.rotation.x,grounded);
+      const swing = .46*amp*Math.cos(phase-.24)*grounded;
+      n.shL.rotation.x = swing-.5*k-.22*this._air;
+      n.shR.rotation.x = -swing-.5*k-.22*this._air;
+      n.elL.rotation.x -= .75*this._run;
+      n.elR.rotation.x -= .75*this._run;
+      n.ankleL.rotation.x *= grounded*(1-wk);
+      n.ankleR.rotation.x *= grounded*(1-wk);
+    }
+    if (wk > 0.001) poseWork(rig, wk, g.fieldView.workTime ?? g.time ?? 0, g.fieldView.stroke);
     if (carrying) poseCarrier(rig);
     if (p.swimming) poseSwimming(rig, p.swimPhase || 0);
     root.position.set(p.x, p.y + (p.bobY || 0) + (p.viewY || 0), p.z);
@@ -165,9 +198,8 @@ function poseSelf(rig, phase, amp, k, air = 0, land = 0) {
 // the repair kneel at a generator: the right knee finds the ground, the left foot stays planted, the
 // chest leans into the machine and the eyes go to the bolts. Writes toward the pose by wk (0..1) on
 // top of whatever the walk left there, so it eases in and out instead of snapping
-export function poseWork(rig, wk, phase) {
+export function poseWork(rig, wk, phase, swing = Math.sin(phase * 7)) {
   const n = rig.nodes;
-  const swing = Math.sin(phase * 7);
   const L = (node, axis, v) => { node.rotation[axis] = lerp(node.rotation[axis], v, wk); };
   n.hips.position.y = lerp(n.hips.position.y, 0.5, wk);
   n.hips.position.x = lerp(n.hips.position.x, 0.05, wk); // shifted onto the planted foot

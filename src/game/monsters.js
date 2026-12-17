@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { MeshBuilder, KIND } from '../world/builder.js';
 import { CFG } from '../core/config.js';
-import { clamp, angleDiff, lerp } from '../core/rng.js';
+import { clamp, angleDiff, lerp, smoothstep } from '../core/rng.js';
+import { reachFoot, stridePoint } from './stride.js';
 
 // ---------------- rig helpers ----------------
 export function makeRig(key) {
@@ -421,49 +422,86 @@ function mulberry(seed) {
 }
 
 // ---------------- animation ----------------
+// Only the pose follows the transition. AI, sound deadlines and the moments
+// at which a wave takes a snapshot remain authoritative. dt=0 is an atlas still.
+function blendState(m, name, on, dt, rate = 11) {
+  const to = on ? 1 : 0;
+  return m[name] = dt > 0 ? lerp(m[name] ?? to, to, 1-Math.exp(-rate*dt)) : to;
+}
+
+const arc = {};
+// Match the oscillator used by present/follow, including the cadence cap
+// in a chase. The bestiary also poses bare rigs without simulation data.
+function creatureStep(m, preview, limit = 2.2) {
+  if (!m.strideHz || !m.strideRef) return preview;
+  const stride = Math.max(m.strideRef, m.speedCur/limit)/(2*m.strideHz);
+  return stride*smoothstep(0,.64,m.speedCur);
+}
+
+function longStride(m, width, step, sole, rise, run) {
+  const n = m.rig.nodes;
+  for (const sign of [-1,1]) {
+    const side = sign < 0 ? 'L' : 'R';
+    const s = stridePoint(arc, m.phase + (sign < 0 ? 0 : Math.PI), step, .5-.12*run);
+    const toe = smoothstep(.7,1,s.contact)*(1-smoothstep(.15,.83,s.swing));
+    const flex = clamp(step*2,0,1)*(.35+run*.31)*toe;
+    reachFoot(n['thigh'+side],n['knee'+side],n['foot'+side],
+      sign*width,sole+rise*s.lift+.20*flex,s.z-.23*run*s.lift,
+      sign*.14,0,1,flex,sign*.08);
+  }
+}
+
 function animListener(m, dt, t) {
   const n = m.rig.nodes;
   const sp = m.speedCur;
   const amp = clamp(sp / 2.0, 0, 1.1);
-  const hunt = m.state === 'hunt';
-  const p = m.phase;
-  const s = Math.sin(p);
-  n.thighL.rotation.x = s * 0.6 * amp - (hunt ? 0.25 : 0);
-  n.thighR.rotation.x = -s * 0.6 * amp - (hunt ? 0.25 : 0);
-  n.kneeL.rotation.x = Math.max(0, -s) * 0.8 * amp + 0.08;
-  n.kneeR.rotation.x = Math.max(0, s) * 0.8 * amp + 0.08;
-  const reach = hunt ? -1.15 : m.state === 'search' ? -0.35 : 0.05;
-  n.shoulderL.rotation.x = -s * 0.4 * amp + reach + Math.sin(t * 1.3) * 0.04;
-  n.shoulderR.rotation.x = s * 0.4 * amp + reach + Math.sin(t * 1.1 + 1) * 0.04;
-  n.shoulderL.rotation.z = -0.1 - (hunt ? 0.25 : 0);
-  n.shoulderR.rotation.z = 0.1 + (hunt ? 0.25 : 0);
-  n.elbowL.rotation.x = -0.25 - amp * 0.2 + (hunt ? -0.4 : 0);
-  n.elbowR.rotation.x = -0.25 - amp * 0.2 + (hunt ? -0.4 : 0);
-  n.spine.rotation.x = (hunt ? 0.62 : m.state === 'search' ? 0.42 : 0.26) + Math.sin(p * 2) * 0.03;
-  n.hips.position.y = 1.6 + Math.abs(s) * 0.06 * amp - (hunt ? 0.16 : 0);
-  n.neck.rotation.x = hunt ? -0.45 : -0.25;
-  const listen = m.state === 'search' || m.state === 'idle' || m.listenT > 0;
-  n.head.rotation.z = listen ? Math.sin(t * 1.9 + m.seed) * 0.4 : Math.sin(t * 0.7) * 0.06;
-  n.head.rotation.y = clamp(m.headYaw, -0.9, 0.9);
-  n.jaw.rotation.x = hunt ? 0.55 + Math.sin(t * 24) * 0.12 : 0.06 + Math.max(0, Math.sin(t * 0.8 + m.seed)) * 0.1;
+  const hunt = blendState(m,'pursuit',m.state==='hunt',dt);
+  const listen = blendState(m,'listening',m.state==='search'||m.state==='idle'||m.listenT>0,dt);
+  const p=m.phase, s=Math.sin(p), breath=Math.sin(t*2.35+m.seed);
+  // The head catches a noise first. Hold the tilt, then let the shoulders follow.
+  const catchHead = Math.tanh(3*Math.sin(t*1.93+m.seed))*listen;
+  const stalk = .5+.5*breath;
+  n.hips.position.set(-.057*s*amp,1.595-.145*hunt+.055*s*s*amp-.043*listen*stalk,0);
+  n.hips.rotation.set(0,.14*Math.cos(p)*amp,-.066*s*amp);
+  longStride(m,.18,creatureStep(m,.58*amp),.034,(.19+.23*hunt)*amp,hunt);
+  n.spine.rotation.set(.26+.36*hunt+.16*listen+.04*Math.cos(p*2)*amp+.032*breath,
+    -.24*Math.cos(p-.3)*amp+.11*catchHead,.08*s*amp-.12*catchHead);
+  n.neck.rotation.set(-.25-.23*hunt+.055*breath, .23*m.headYaw, .09*catchHead);
+  n.head.rotation.set(-.06*listen+.075*breath,clamp(m.headYaw,-.9,.9),.48*catchHead+.06*Math.sin(t*.7));
+  n.jaw.rotation.x=.069+.12*stalk+.43*hunt+.075*hunt*Math.sin(t*21);
+  for (const sign of [-1,1]) {
+    const k=sign<0?'L':'R';
+    const reach=sign*Math.cos(p-.29)*amp;
+    const probe=listen*Math.max(0,sign*catchHead);
+    n['shoulder'+k].rotation.set(.08-.84*hunt-.66*probe-.59*reach+.055*breath,
+      .08*catchHead,sign*(.10+.26*hunt+.23*probe));
+    n['elbow'+k].rotation.set(-.23-.43*hunt-.73*probe-.38*Math.max(0,reach),0,sign*.1*probe);
+    n['hand'+k].rotation.set(.18*Math.sin(t*2+sign)-.38*hunt,sign*.21*listen,.18*Math.cos(p-.94)*amp);
+  }
 }
 
 function animCrawler(m, dt, t) {
-  const n = m.rig.nodes, hunt = m.state === 'hunt';
+  const n = m.rig.nodes, hunt = blendState(m,'pursuit',m.state==='hunt',dt);
   const amp = clamp(m.speedCur / 2.5, 0, 1.25), p = m.phase;
   const names = ['FL','FR','ML','MR','BL','BR'];
+  const breath=Math.sin(t*3.1+m.seed);
+  n.body.position.set(.047*amp*Math.sin(p),.63-.108*hunt+.026*breath+.042*amp*Math.cos(2*p),0);
+  n.body.rotation.set(.058*amp*Math.cos(p-.31),.092*amp*Math.sin(p-.56),.081*amp*Math.sin(p));
+  // Alternating tripods. Front and rear palms on one side lift with the
+  // middle palm opposite. Each contact solves back through both links.
   for(let i=0;i<6;i++) {
-    const ph = p + (i % 2 ? Math.PI : 0) + (i >> 1) * 1.25;
-    const step = Math.sin(ph), lift = Math.max(0, Math.cos(ph));
-    n['hip'+names[i]].rotation.set(step*.15*amp, step*.3*amp, (i%2?-1:1)*lift*.18*amp);
-    n['kn'+names[i]].rotation.set(-lift*.16*amp, 0, (i%2?1:-1)*lift*.12*amp);
-    n['palm'+names[i]].rotation.set(-lift*.3*amp, step*.14*amp, Math.sin(t*8+i)*.025);
+    const side=i%2?1:-1, row=i>>1, fb=1-row;
+    const hip=n['hip'+names[i]], knee=n['kn'+names[i]], palm=n['palm'+names[i]];
+    const shift=((i+row)%2)*Math.PI + fb*.19;
+    const s=stridePoint(arc,p+shift,creatureStep(m,.39*amp),.565);
+    const lift=s.lift*amp;
+    reachFoot(hip,knee,palm,side*(.965-.073*fb*fb+.095*lift),
+      .088+lift*(.163+.066*fb),hip.position.z+.38*fb+s.z,
+      side,.93,fb*.51, -.18*lift,side*(.13+.16*lift),side*.17*lift);
   }
-  n.body.position.y = .66 + Math.abs(Math.sin(p*2))*.035*amp - (hunt?.08:0);
-  n.body.rotation.set(Math.sin(p)*.03*amp, Math.sin(p*.5)*.035*amp, Math.sin(p)*.055*amp);
-  n.head.rotation.set(hunt?-.12:Math.sin(t*.9+m.seed)*.06, clamp(m.headYaw,-.8,.8),
-    (hunt?.08:.22) + Math.sin(t*(m.state==='search'?2.6:.55)+m.seed)*(m.state==='search'?.24:.045));
-  n.jaw.rotation.set(hunt?.58+Math.max(0,Math.sin(t*19))*.18:.14+Math.max(0,Math.sin(t*1.4))*.1, 0, Math.sin(t*3)*.025);
+  n.head.rotation.set(-.15*hunt+.08*breath,clamp(m.headYaw,-.8,.8)-.052*amp*Math.sin(p),
+    .22-.14*hunt+Math.sin(t*2.6+m.seed)*(m.state==='search'?.24:.045));
+  n.jaw.rotation.set(.14+.44*hunt+.12*breath+.14*hunt*Math.sin(t*19),0,Math.sin(t*3)*.025);
 }
 
 // it walks like something imitating walking: long slow strides, arms dragging behind
@@ -472,10 +510,6 @@ function animWatcher(m, dt, t) {
   const amp = clamp(m.speedCur / 3.2, 0, 1.1);
   const p = m.phase;
   const s = Math.sin(p);
-  n.thighL.rotation.x = s * 0.55 * amp;
-  n.thighR.rotation.x = -s * 0.55 * amp;
-  n.kneeL.rotation.x = Math.max(0, -s) * 0.7 * amp + 0.05;
-  n.kneeR.rotation.x = Math.max(0, s) * 0.7 * amp + 0.05;
   n.shoulderL.rotation.x = 0.18 * amp + Math.sin(p + 0.6) * 0.12 * amp;
   n.shoulderR.rotation.x = 0.18 * amp - Math.sin(p + 0.6) * 0.12 * amp;
   n.shoulderL.rotation.z = -0.06;
@@ -483,7 +517,12 @@ function animWatcher(m, dt, t) {
   n.elbowL.rotation.x = -0.1;
   n.elbowR.rotation.x = -0.1;
   n.spine.rotation.x = 0.12 + amp * 0.2;
-  n.hips.position.y = 1.8 + Math.abs(s) * 0.05 * amp;
+  n.hips.position.set(-.063*amp*s,1.78-.085*amp*Math.cos(p*2),0);
+  n.hips.rotation.set(0,.115*amp*Math.cos(p),.034*s*amp);
+  longStride(m,.115,creatureStep(m,1.5*amp,2),.043,.31*amp,0);
+  n.spine.rotation.y=-.19*amp*Math.cos(p-.54);
+  n.handL.rotation.x=.24+.29*amp*Math.sin(p-.78);
+  n.handR.rotation.x=.24-.29*amp*Math.sin(p-.78);
   // the head sits at a wrong angle, and drifts further when it's near you
   const near = clamp(1 - m.playerDist / 14, 0, 1);
   n.neck.rotation.x = -0.15 - near * 0.2;
@@ -511,23 +550,28 @@ function animHowler(m, dt, t) {
   const st = m.state;
   let rear = 0, jaw = 0.1 + Math.max(0, Math.sin(t * 0.9 + m.seed)) * 0.08, spread = 0;
   if (st === 'inhale') {
-    const k = clamp(m.stateT / 1.8, 0, 1);
+    const k = smoothstep(0,1.8,m.stateT);
     rear = k * 0.55;
-    jaw = 0.15 + k * 0.25;
+    jaw = 0.12 + k * 0.28;
     spread = k * 0.35;
     n.chest.scale.setScalar(1 + k * 0.12); // the chest fills like a bellows
   } else if (st === 'howl') {
-    const k = clamp(m.stateT / 0.25, 0, 1) * (1 - clamp((m.stateT - 1.4) / 0.4, 0, 1));
-    rear = 0.55 + 0.35 * k;
-    jaw = 0.4 + 0.75 * k + Math.sin(t * 30) * 0.08 * k;
-    spread = 0.35 + 0.55 * k;
-    n.chest.scale.setScalar(1.12 - 0.1 * k);
+    const k = smoothstep(0,.21,m.stateT) * (1-smoothstep(1.28,1.73,m.stateT));
+    const hold = 1-smoothstep(1.42,1.98,m.stateT);
+    const shock = Math.sin(24*m.stateT)*Math.exp(-4*m.stateT);
+    rear = .55*hold + .32*k + .084*shock;
+    jaw = .12+.28*hold+.75*k+Math.sin(t*30)*.08*k;
+    spread = .35*hold+.55*k;
+    n.chest.scale.setScalar(1+.12*hold-.1*k);
   } else {
     n.chest.scale.setScalar(1);
     if (st === 'hunt') jaw = 0.55 + Math.sin(t * 22) * 0.12;
   }
   n.pelvis.rotation.x = -rear * 0.5;
-  n.pelvis.position.y = 1.05 + Math.abs(Math.sin(p * 2)) * 0.05 * amp - (st === 'hunt' ? 0.1 : 0);
+  const sink = st==='inhale' ? Math.sin(Math.PI*m.stateT/1.8)**2 : 0;
+  n.pelvis.position.y = 1.05+.048*Math.sin(p*2)**2*amp-(st==='hunt'?.1:0)-.14*sink;
+  n.chest.rotation.z=.061*amp*s+.027*rear*Math.sin(t*16);
+  n.handL.rotation.x=n.handR.rotation.x=.48*rear;
   n.chest.rotation.x = -rear * 0.75;
   n.neck.rotation.x = -rear * 0.9 + (st === 'hunt' ? 0.15 : 0);
   n.head.rotation.x = -rear * 0.5;
@@ -541,10 +585,12 @@ function animHowler(m, dt, t) {
   n.shoulderR.rotation.z = spread;
   n.elbowL.rotation.x = Math.max(0, s) * 0.4 * amp * sw - rear * 0.4;
   n.elbowR.rotation.x = Math.max(0, -s) * 0.4 * amp * sw - rear * 0.4;
-  n.thighL.rotation.x = -s * 0.45 * amp + rear * 0.6;
-  n.thighR.rotation.x = s * 0.45 * amp + rear * 0.6;
-  n.kneeL.rotation.x = Math.max(0, s) * 0.6 * amp;
-  n.kneeR.rotation.x = Math.max(0, -s) * 0.6 * amp;
+  for (const sign of [-1,1]) {
+    const side=sign<0?'L':'R';
+    const stride=stridePoint(arc,p+(sign>0 ? Math.PI : 0),creatureStep(m,.78*amp),.46);
+    reachFoot(n['thigh'+side],n['knee'+side],n['foot'+side],
+      sign*.32,.052+.16*stride.lift*amp,-.46+stride.z,sign*.25,0,1,0,sign*.14);
+  }
 }
 
 // the Angler walks like a man: short heavy strides, the lantern held up and steady in front of him,
@@ -572,8 +618,12 @@ function animAngler(m, dt, t) {
   n.shoulderL.rotation.x = -0.85 + Math.sin(t * 0.9) * 0.03 - (tie ? -0.35 : 0);
   n.shoulderL.rotation.z = -0.22;
   n.elbowL.rotation.x = -0.35 + Math.sin(p * 2) * 0.04 * amp;
-  n.lantern.rotation.x = Math.sin(p) * 0.14 * amp + Math.sin(t * 1.7) * 0.05;
-  n.lantern.rotation.z = Math.cos(p) * 0.1 * amp;
+  if (!tie && !fin) longStride(m,.18,creatureStep(m,.79*amp),.081,.132*amp,0);
+  else {
+    n.footL.rotation.set(0,0,0); n.footR.rotation.set(0,0,0);
+    n.thighL.rotation.set(n.thighL.rotation.x,0,0); n.thighR.rotation.set(n.thighR.rotation.x,0,0);
+    n.kneeL.rotation.set(n.kneeL.rotation.x,0,0); n.kneeR.rotation.set(n.kneeR.rotation.x,0,0);
+  }
   // the cleaver arm: swings a little as he walks; hauling, it is the one that has you
   if (fin) {
     const k = clamp(m.finishK || 0, 0, 1); // 0..1 across the last scene (the controller drives it)
@@ -595,6 +645,17 @@ function animAngler(m, dt, t) {
     n.shoulderR.rotation.z = 0.12;
     n.elbowR.rotation.x = -0.22 - amp * 0.12;
   }
+  // The lamp hangs from a bail. Cancel the arm's rotation before applying
+  // the delayed swing, including as the hand descends to tie the rope.
+  n.lantern.rotation.set(.16*amp*Math.sin(p-.83)+.044*Math.sin(t*1.7),0,.12*amp*Math.cos(p-.65));
+  const q = m.bail || (m.bail=new THREE.Quaternion());
+  q.copy(n.hips.quaternion).multiply(n.spine.quaternion).multiply(n.chest.quaternion)
+    .multiply(n.shoulderL.quaternion).multiply(n.elbowL.quaternion).multiply(n.handL.quaternion);
+  n.lantern.quaternion.premultiply(q.invert());
+  n.lantern.position.set(0,-.17,0).applyQuaternion(n.lantern.quaternion);
+  n.lantern.position.x-=.01;
+  n.lantern.position.y+=.01;
+  n.lantern.position.z+=.03;
 }
 
 // the atlas animates its portraits with the very same code (a stand-in `m`: rig, state, stateT, speedCur, phase, seed, headYaw...)

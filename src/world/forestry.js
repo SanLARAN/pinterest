@@ -49,8 +49,8 @@ export function spruce(b, trunkH, layers, radius, phase) {
     }
     for (let j = 0; j < n; j++) {
       const a = rim[j], c = rim[(j+1)%n];
-      b.tri(c, a, tip, KIND.LEAF, j % 2 ? 2 : 4);
-      b.tri(hub, a, c, KIND.LEAF, 5);
+      b.tri(c, a, tip, KIND.CROWN, j % 2 ? 2 : 4);
+      b.tri(hub, a, c, KIND.CROWN, 5);
     }
     y += h * .49;
     r *= .756;

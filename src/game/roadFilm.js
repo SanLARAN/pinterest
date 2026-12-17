@@ -26,7 +26,7 @@ import { CFG } from '../core/config.js';
 import { MeshBuilder, KIND } from '../world/builder.js';
 import { createWorldMaterial, shared } from '../render/sonar.js';
 import { buildFilmCar, disposeFilmCar, FILM_CARS } from './filmCar.js';
-import { buildSurvivor, poseSeated, poseSurvivor } from './survivor.js';
+import { buildSurvivor, poseSeated, poseSurvivor, poseFilmWalk } from './survivor.js';
 import { createPersonMaterial, dressPerson, undressPerson } from '../render/people.js';
 import { PLAYER_HEX } from './remote.js';
 import { myFit, cleanFit } from './outfit.js';
@@ -567,8 +567,7 @@ export class RoadFilm {
     const dx = B.x - A.x, dz = B.z - A.z;
     const walking = along < total - 0.05 && go > 0;
     const sp = walking ? 1.25 : 0;
-    o.phase += 0; // (phase is the distance walked: the steps follow the ground, not the clock)
-    poseSurvivor(a.rig, along / 0.62 + o.phase, sp, false, false);
+    poseFilmWalk(a.rig, along / .62 * PI + o.phase, sp);
     const n = a.rig.nodes;
     if (k - hop < stretch) {
       // the sleeper stretches, arms up; the others just stand a moment by the door

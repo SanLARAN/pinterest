@@ -10,6 +10,7 @@ import { BAG_KINDS } from './backpackData.js';
 import { clamp, lerp, angleDiff } from '../core/rng.js';
 import { buildSurvivor, poseSurvivor, poseCarrier, poseGlowHand, poseTorchHand, poseFur, poseRider, animateSurvivor, settleRig, poseSwimming } from './survivor.js';
 import { cleanFit } from './outfit.js';
+import { GroundShade } from './groundShade.js';
 import { createPersonMaterial, dressPerson, undressPerson } from '../render/people.js';
 
 export const PLAYER_COLORS = ['#8ef0ff', '#a6ff9e', '#d2a8ff', '#ffe08a'];
@@ -78,6 +79,13 @@ export class RemotePlayer {
     this.turn = 0;
     this.landImp = 0;
     this.near = 0;
+    this.footHeight = (x,z) => {
+      const world = this.game.world, terrain = world.terrain;
+      if (!terrain?.height || this.air || world.onWalk?.(this.x,this.z,0)) return 0;
+      const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+      const h = terrain.height(this.x-cy*x-sy*z, this.z+sy*x-cy*z) - this.y;
+      return Math.abs(h) < .24 ? h : 0;
+    };
     this.lastHeard = performance.now();
   }
 
@@ -167,7 +175,8 @@ export class RemotePlayer {
       this.sprinting = !!(f & PF.sprint);
       this.charging = !!(f & PF.charging);
       this.useHeld = !!(f & PF.use);
-      const air = !!(f & PF.air) && this.alive;
+      const air = !!(f & PF.air) && this.alive && !this.swimming;
+      if (this.swimming) { this.air = false; this.airT = 0; this.landImp = 0; }
       if (air) this.airT += dt;
       else if (this.air) {
         // they came down: a squat, and a thud you hear from where they are
@@ -205,12 +214,20 @@ export class RemotePlayer {
   }
 
   _pose(dt) {
+    const bones = this.rig.nodes;
+    bones.ankleL.quaternion.identity();
+    bones.ankleR.quaternion.identity();
+    // A hip solver also rotates the knee off axis. Seated and carried poses
+    // only write its flexion, so don't inherit the last sidestep's twist.
+    bones.knL.rotation.set(0,0,0);
+    bones.knR.rotation.set(0,0,0);
     if (this.riding >= 0 && this.alive) {
       // a rider: knees bent, chest over the bars, leaning with the machine they are on
       const bike = (this.game.state === 'level2' && this.game.level2?.bikeOf?.(this.riding)) || this.game.motos?.bikes?.[this.riding]; // (5.0f: or «Топь»'s causeway)
       poseRider(this.rig, bike?.roll || 0, bike?.steer || 0, this.game.time || 0);
     } else if (this.swimming && this.alive) {
-      poseSwimming(this.rig, (this.game.time || 0) * 3);
+      this.swimPhase = (this.swimPhase || 0) + dt*(this.speed > .2 ? 3 : 1.5);
+      poseSwimming(this.rig, this.swimPhase);
     } else if (!this.alive) {
       poseSurvivor(this.rig, this.phase, 0, false, true);
     } else {
@@ -218,6 +235,7 @@ export class RemotePlayer {
       animateSurvivor(this.rig, {
         phase: this.phase, speed: this.speed, fwd: -this.vx * sy - this.vz * cy, side: this.vx * cy - this.vz * sy,
         crouch: this.crouching, sprint: this.sprinting, air: this.air, vy: this.vy, land: this.landImp, pitch: this.pitch, turn: this.turn,
+        ground:this.footHeight, carrying:!!this.carrying,
       }, dt);
       this.landImp = 0;
     }
@@ -261,6 +279,30 @@ export class RemotePlayer {
     m.scale.setScalar(kind==='tape'?.65:kind==='stones'?.7:1);m.visible=true;
   }
 
+  // Use two of the existing meadow contact slots only while the player is
+  // actually visible in daylight. A foot lifting off the ground loses its pool.
+  placeFootShadows(visible) {
+    if (!visible || !this.alive || this.air || this.swimming || this.riding >= 0 ||
+        this.game.escape?.seats?.includes(this.id)) {
+      if (this.pools) {
+        for (const pool of this.pools) pool.dispose();
+        this.pools = null;
+      }
+      return;
+    }
+    this.pools ||= [new GroundShade(), new GroundShade()];
+    const n = this.rig.nodes;
+    for (let i=0; i<2; i++) {
+      const foot = i ? n.ankleR : n.ankleL, pool = this.pools[i];
+      foot.updateWorldMatrix(true,false);
+      const a = foot.matrixWorld.elements;
+      const height = a[13] - this.y - foot.userData.sole;
+      pool.rx = .19; pool.rz = .33;
+      pool.strength = .62*clamp(1-height/.28,0,1);
+      pool.place(a[12]+a[8]*.05,a[14]+a[10]*.05,this.yaw,true);
+    }
+  }
+
   die(x, z) {
     this.alive = false;
     if (x !== undefined) {
@@ -290,6 +332,7 @@ export class RemotePlayer {
 
   // gone from the night (left, or the night was torn down)
   dispose() {
+    this.placeFootShadows(false);
     if (this.rig.root.parent) this.rig.root.parent.remove(this.rig.root);
     undressPerson(this.meshes);
     this.meshes = [];

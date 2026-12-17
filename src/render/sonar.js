@@ -390,17 +390,30 @@ varying vec3 vWorld;
 varying vec3 vBary;
 varying float vKind;
 varying float vWave;
+uniform float uDawn;
+uniform float uDetail;
 ${WAVE_GLSL}
+// One travelling front across the forest and meadow. World coordinates
+// keep shared vertices together across triangles and chunk boundaries.
+float gust(vec2 p) {
+  float phase = dot(p,vec2(.31,.18)) - uTime*1.72;
+  return uDawn*uDetail*(.68*sin(phase) + .32*sin(phase*1.94 + p.y*.22));
+}
 void main() {
   vLocal = position;
   vec4 wp = modelMatrix * vec4(position, 1.0);
   int kd = int(floor(data.w * 255.0 + 0.5));
   float h = 0.0;
   if (kd == 10) { h = waveHeight(wp.xz, uTime); wp.y += h; }
+  if (kd == 58) {
+    float wind = gust(wp.xz);
+    wp.xyz += vec3(.19, .053*sin(wp.x+wp.z+2.7*uTime), .082)*wind;
+    kd = 2;
+  }
   vWave = h;
   vWorld = wp.xyz;
   vBary = data.xyz;
-  vKind = floor(data.w * 255.0 + 0.5);
+  vKind = float(kd);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;

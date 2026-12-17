@@ -44,6 +44,7 @@ export class Meadow {
 attribute float bladeHeight;
 ${has('uTime')?'':'uniform float uTime;\n'}${has('uCam')?'':'uniform vec3 uCam;\n'}varying vec3 vWorld;`).replace('vWorld = wp.xyz;',`float fade=1.-smoothstep(58.,83.,distance(wp.xz,uCam.xz));
   wp.y-=blade*bladeHeight*(1.-fade);
+  wp.xz+=blade*fade*bladeHeight*gust(wp.xz)*vec2(.24,.115);
   wp.x+=blade*fade*.055*sin(uTime*1.7+wp.x*.72+wp.z*.43);
   wp.z+=blade*fade*.025*cos(uTime*1.3+wp.x*.51+wp.z*.37);
   vWorld = wp.xyz;`);

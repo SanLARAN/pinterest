@@ -7,6 +7,21 @@ const KEY = 'hush.news.v1';
 // newest first. date: YYYY-MM-DD
 export const NEWS = [
   {
+    v:'5.0i',date:'2026-12-17',
+    ru:{title:'Magnum Opus · По следам',items:[
+      'Посмотри вниз на бегу. Ботинки перекатываются с пятки на носок, а после прыжка ноги пружинят. В воде напарник гребёт по очереди каждой рукой.',
+      'Часы разворачиваются циферблатом к глазам. У первого генератора наклони канистру и трижды дёрни шнур стартера. На остальных увидишь, как ключ проворачивает болт.',
+      'Слушатель склоняет голову на шорох. Ползун переставляет лапы тройками. Перед воем Ревун набирает воздух. В темноте эхо по-прежнему оставляет один неподвижный след.',
+      'Ветер пробегает по траве и качает ветви елей. Утром можно разглядеть тень под каждым ботинком напарника.',
+    ]},
+    en:{title:'Magnum Opus · In Their Footsteps',items:[
+      'Look down as you run. Your boots roll from heel to toe and your knees bend when you land. Out on the lake, your friend swims with alternating strokes.',
+      'Your wrist turns the watch face towards you. At the first generator, tip the fuel can and pull the starter cord three times. At the others, watch the wrench turn the bolt.',
+      'The Listener tilts its head at a rustle. The Crawler moves three legs at a time. The Howler draws a deep breath. In the dark, an echo still leaves a single frozen imprint.',
+      'Gusts ripple through the grass and the spruce branches. In the morning, look for a shadow under each of your friend’s boots.',
+    ]},
+  },
+  {
     v:'5.0h',date:'2026-12-17',
     ru:{title:'Magnum Opus · Свет в Лесничестве',items:[
       'Утром сквозь туман проступают ярусы еловых веток. Подойди к озеру на высоком качестве графики — в воде увидишь лес, причал и борт лодки.',

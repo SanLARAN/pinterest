@@ -742,6 +742,7 @@ export class Objectives {
       if (g.pullQueued && g.pullCD <= 0) {
         g.pullQueued = false;
         this._pull(g);
+        game.fieldView?.startPull?.(g);
         this.working = g; // the starter cord is wrung with both hands too
       }
       return;

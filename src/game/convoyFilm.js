@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../core/rng.js';
 import { shared, createWorldMaterial } from '../render/sonar.js';
 import { buildFilmCar, disposeFilmCar, FILM_CARS } from './filmCar.js';
-import { buildSurvivor, poseSeated, poseSurvivor } from './survivor.js';
+import { buildSurvivor, poseSeated, poseFilmWalk } from './survivor.js';
 import { createPersonMaterial, dressPerson, undressPerson } from '../render/people.js';
 import { PLAYER_HEX } from './remote.js';
 import { myFit, cleanFit } from './outfit.js';
@@ -638,7 +638,8 @@ export class ConvoyFilm {
         z = lerp(S.z, S.to.z, w);
         face = Math.atan2(S.to.x - S.x, S.to.z - S.z);
         speed = w > 0.02 && w < 0.98 ? 1.4 : 0;
-        phase = w * 6.2;
+        phase = (w * Math.hypot(S.to.x-S.x,S.to.z-S.z) - back) * PI / .62;
+        if (back > .01 && back < 1.29) speed = 1.4;
       }
       if (tt >= runFrom + i * 0.25) {
         // they run: east, toward the queue (and the camera)
@@ -648,11 +649,11 @@ export class ConvoyFilm {
         z = lerp(S.to ? S.to.z : S.z, S.lane, smoothstep(0, 1.2, u));
         face = PI / 2;
         speed = 6;
-        phase = (x - x0) / 0.9;
+        phase = (x - x0) * PI / 1.15;
       }
       rig.root.position.set(x, this._ground(x, z), z);
       rig.root.rotation.set(0, face, 0);
-      poseSurvivor(rig, phase, speed, false, false);
+      poseFilmWalk(rig, phase, speed, speed > 5 ? 1.15 : .62);
       if (i === 0) {
         // the torch: held out, pointed at the arm (and bouncing when he runs)
         const n = rig.nodes;

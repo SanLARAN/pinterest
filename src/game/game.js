@@ -332,6 +332,9 @@ export class Game {
     this.partMap.reset();
     this.inventory.reset();
     this.fieldView.reset();
+    this.workK = 0;
+    this._hs = null;
+    this._lastViewT = null;
     this.voiceMimic.reset();
     this.roomRules = { hideNames: this.online ? !!this.coop.rules?.hideNames : !!settings.lobbyHideNames };
     this.objectives.setMorning(true);
@@ -804,7 +807,7 @@ export class Game {
   // at a generator your body kneels into the work (SelfBody) and your eyes come down with it.
   // workK: 0 free on your feet, 1 leaning into the bolts
   _workPose(dt) {
-    const working = !!(this.objectives.working && this.player.alive && (this.state === 'play' || this.state === 'morning'));
+    const working = !!((this.objectives.working || this.fieldView?.pulling) && this.player.alive && (this.state === 'play' || this.state === 'morning'));
     this.workK = damp(this.workK || 0, working ? 1 : 0, working ? 5 : 4, dt);
     if (this.workK > 0.01) {
       const p = this.player;
@@ -2233,6 +2236,7 @@ export class Game {
         && (range ? r.alive : (lit > 0.03 || r.near > 0.01) && this.state !== 'idle' && !this.cabinets.hides(r));
       if (lit > 0.06 && !day) r.revealT = this.time;
       this.lakeShark?.poseRemote(r);
+      r.placeFootShadows?.(day && r.rig.root.visible && !range && this.map === 'forest');
     }
   }
 
@@ -2825,6 +2829,8 @@ export class Game {
 
   // camera + listener + post uniforms
   applyView(camera, realT) {
+    const viewDt = clamp(realT - (this._lastViewT ?? realT-1/60), 0, .1);
+    this._lastViewT = realT;
     const sp = this.spectate && this.spectate.target;
     const p = sp || this.player;
     const fx = this.fx;
@@ -2856,7 +2862,7 @@ export class Game {
       const base = fovFor(camera.aspect);
       const fov = this.expedition.viewing ? 22 : base + fx.fovKick + (p.sprinting ? 5 : 0);
       if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov = damp(camera.fov, fov, 10, 1 / 60);
+        camera.fov = damp(camera.fov, fov, 10, viewDt);
         camera.updateProjectionMatrix();
       }
     }
@@ -2869,7 +2875,7 @@ export class Game {
     // on a bike your hands are on the bars: the first-person arms would be drawn across the cockpit
     const riding = this.motos?.rider >= 0;
     const hands = !cutCam && !sp && !riding && !this.expedition.onTower && this.player.alive && (this.state === 'play' || this.state === 'dawn' || this.state === 'training');
-    const gear = hands && !this.partMap.active && !this.cabinets.busy && !this.inventory.active && this.inventory.equipT <= 0 && this.fieldView.watch < 0.1 && !this.escape.held && !this.player.carrying;
+    const gear = hands && !this.partMap.active && !this.cabinets.busy && !this.inventory.active && this.inventory.equipT <= 0 && this.fieldView.watch < 0.1 && this.fieldView.work < .05 && !this.escape.held && !this.player.carrying;
     const active = this.inventory.equipped;
     const hc = cutCam || sp ? camera : this._handCam(camera, realT); // (4.0) the hands on arms, not on the lens
     this.glows.placeView(hc, gear && active === 'glow');
@@ -2884,7 +2890,7 @@ export class Game {
     this.motos.placeCockpit(camera, riding); // the rider's own bars (the arms above are off while riding)
     // your own body, under your eyes
     const st = this.state;
-    this.selfBody.place(!cutCam && !sp && this.player.alive && !this.angler.heldLocal() && !this.cabinets.busy && !this.expedition.onTower && (st === 'play' || st === 'dawn' || st === 'morning' || st === 'dusk' || st === 'training'));
+    this.selfBody.place(!cutCam && !sp && this.player.alive && !this.angler.heldLocal() && !this.cabinets.busy && !this.expedition.onTower && (st === 'play' || st === 'dawn' || st === 'morning' || st === 'dusk' || st === 'training'), viewDt);
 
     const u = this.post.u;
     u.uAberr.value = 0.12 + fx.glitch * 0.9 + fx.danger * 0.25 + sh * 0.5 + fx.psych * 1.7;

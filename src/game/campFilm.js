@@ -24,7 +24,7 @@ import { clamp, lerp, smoothstep } from '../core/rng.js';
 import { t } from '../core/i18n.js';
 import { MeshBuilder, KIND } from '../world/builder.js';
 import { createWorldMaterial, shared } from '../render/sonar.js';
-import { buildSurvivor, poseSurvivor, poseFur } from './survivor.js';
+import { buildSurvivor, poseSurvivor, poseFilmWalk, poseFur } from './survivor.js';
 import { createPersonMaterial, dressPerson, undressPerson } from '../render/people.js';
 import { PLAYER_HEX } from './remote.js';
 import { myFit, cleanFit } from './outfit.js';
@@ -894,8 +894,7 @@ export class CampFilm {
         const spd = (d2 - d) * 60;
         out.phase = (d / STRIDE) * Math.PI;
         out.spd = spd;
-        poseSurvivor(rig, out.phase, spd, false, false);
-        rig.nodes.hips.position.x = 0;
+        poseFilmWalk(rig, out.phase, spd, STRIDE);
         holdPose(rig, s.held);
         out.x = p.x; out.z = p.z; out.yaw = yaw;
         break;
