@@ -70,8 +70,14 @@ function tuft(b, x, y, z, yaw, tilt, r, h, kind) {
 // ---------------- the body underneath ----------------
 function face(R) {
   part(R, R.nodes.head, (b) => {
-    b.identity(); b.octa(0.115, 0.15, KIND.FLESH);
-    for (const s of [-1, 1]) { b.place(s * 0.04, -0.006, 0.07, 0, s * 0.35, 0, 1, 0.8, 0.5); b.octa(0.017, 0.017, KIND.ROCK); }
+    b.identity();
+    lathe(b,[[0,-.145],[.062,-.117],[.111,-.032],[.114,.049],[.082,.127],[0,.15]],10,KIND.FLESH);
+    b.place(0,-.03,.099); b.octa(.023,.043,KIND.FLESH);
+    b.place(0,-.085,.087); b.box(.048,.004,.007,KIND.WOOD);
+    for(const s of [-1,1]){
+      b.place(s*.044,.006,.1,0,s*.31); b.box(.038,.013,.012,KIND.ROCK);
+      b.place(s*.046,.026,.103,0,s*.35,s*.14); b.box(.058,.011,.011,KIND.WOOD);
+    }
   });
 }
 // anime: a rounder head, big dark eyes with a shine in them (both lit from the same side, as they should be)
@@ -723,12 +729,18 @@ const HEAD = {
   },
   // the windbreaker's hood, drawstrings pulled tight
   hood(R) {
-    face(R);
-    part(R, R.nodes.head, (b) => {
-      b.place(0, 0.02, -0.02, -0.25, 0, 0); b.cone(7, 0.17, 0.32, HA);
-      for (const s of [-1, 1]) {
-        b.identity(); b.limb([s * 0.055, -0.03, 0.118], [s * 0.062, -0.165, 0.128], 0.008, 0.008, HB, 3);
-        b.place(s * 0.062, -0.18, 0.128); b.octa(0.016, 0.022, HB);
+    // Waxed storm hood. Recessed brow, scarf up to the nose and a separate brim.
+    part(R,R.nodes.head,b=>{
+      b.identity();
+      lathe(b,[[.146,-.19],[.138,-.10],[.152,.055],[.132,.125],[.075,.169],[0,.18]],12,HA,{phase:PI/12});
+      b.place(0,-.008,.122,.075); b.taper(.152,.065,.187,.076,.087,KIND.ROCK);
+      b.place(0,.068,.134,.09); b.box(.202,.018,.093,HA);
+      b.place(0,-.069,.12,.17); b.taper(.211,.077,.188,.09,.079,HA);
+      for(const s of [-1,1]){
+        b.place(.045*s,.019,.164,0,0,.08*s); b.box(.044,.008,.008,HB);
+        b.identity();
+        b.limb([.094*s,-.056,.139],[.081*s,-.187,.154],.005,.004,HB,4);
+        b.place(.081*s,-.19,.154); b.box(.013,.025,.014,KIND.METAL);
       }
     });
   },
@@ -1068,6 +1080,138 @@ export function dyeColors(fit, out = null) {
   return o;
 }
 
+// Overlays follow each garment's attachment points. Keep the underlying collision
+// profile, animated ears, coats, articulated tail and custom screen intact.
+function fieldTailoring(R) {
+  const id=R.fit.body;
+  const n=R.nodes;
+  const m=KIND.METAL, dark=KIND.ROCK;
+  const soft=['tulup','fluffy','scarecrow','ghillie','bigtee'].includes(id);
+  const rescue=['hazmat','spacesuit','doctorcoat'].includes(id);
+  const rigged=['jacket','plaguecoat','keanusuit','hazmat','spacesuit'].includes(id);
+  const z=Math.max(.133,reach(R,n.chest,.1,.4,1)+.006);
+  part(R,n.chest,b=>{
+    if(rigged){
+      // Split webbing, climbing belt and two brass sliders.
+      for(const s of [-1,1]){
+        b.place(.117*s,.353,z,.012,0,-s*.13); b.box(.039,.402,.021,dark);
+        b.place(.113*s,.315,z+.015); b.box(.055,.042,.016,m);
+        b.place(.113*s,.315,z+.024); b.box(.039,.021,.008,dark);
+      }
+      b.place(0,.111,0); b.box(.388,.068,z*2+.03,dark);
+      b.place(0,.111,z+.019); b.box(.083,.055,.021,m);
+      b.place(0,.111,z+.032); b.box(.054,.028,.007,dark);
+    }
+    if(id==='jacket'||id==='tulup'||id==='bigtee'){
+      // Folded storm flap, radio purse, snap closures and a cloth name tape.
+      b.place(0,.244,z); b.box(.026,.51,.008,BA);
+      for(let j=0;j<5;j++){b.place(0,.19+.069*j,z+.005);b.box(.012,.012,.007,m);}
+      for(const s of [-1,1]){
+        b.place(s*.106,.226,z+.018); b.taper(.124,.044,.114,.048,.095,BA);
+        b.place(s*.106,.315,z+.045,.18); b.box(.127,.042,.014,BB);
+        b.place(s*.106,.309,z+.055);b.box(.014,.014,.006,m);
+      }
+      b.place(-.1,.401,z+.02);b.box(.113,.023,.013,KIND.BONE);
+    }
+    if(id==='ghillie'||id==='scarecrow'||id==='plaguecoat'){
+      // Uneven ragged mantle cut away at the sternum.
+      for(let j=0;j<17;j++){
+        const a=j*2*PI/17, x=Math.sin(a),q=Math.cos(a);
+        b.identity();b.limb([.105*x,.545,.096*q],[.32*x,.3+.11*Math.cos(4*a),.212*q],.066,.006,j%4?BA:BB,4);
+      }
+    }
+    if(rescue){
+      b.place(-.083,.379,z+.033); b.box(.143,.121,.046,BB);
+      b.place(-.083,.387,z+.061); b.box(.107,.048,.012,dark);
+      for(let i=0;i<4;i++){b.place(-.122+i*.026,.388,z+.07);b.box(.012,.027,.008,i===3?m:KIND.BONE);}
+      for(const s of [-1,1]){
+        b.place(s*.117,.216,z+.029);b.box(.103,.111,.066,BA);
+        b.place(s*.117,.24,z+.065);b.box(.105,.026,.012,BB);
+      }
+    }
+    if(['seifuku','fluffy','keanusuit','doctorcoat'].includes(id)){
+      // Leather cross-body dispatch case.
+      b.identity();b.limb([-.16,.52,z],[.191,.046,z+.03],.027,.023,KIND.WOOD,5);
+      b.place(.159,.066,z+.02,0,.32,.11);b.box(.208,.178,.08,KIND.WOOD);
+      b.place(.169,.117,z+.053,0,.32,.11);b.box(.214,.073,.03,BB);
+      b.place(.173,.084,z+.071,0,.32,.11);b.box(.034,.039,.017,m);
+    }
+    if(id==='spacesuit'||id==='hazmat'){
+      for(const s of [-1,1]){
+        b.place(.229*s,.05,-.149);b.cylinder(8,.078,.073,.42,BB);
+        b.place(.229*s,.485,-.149);b.cylinder(8,.05,.033,.06,m);
+      }
+    }
+  });
+  limbs(R,{
+    upper(b,s){
+      if(id==='bigtee'&&s>0)return;
+      b.place(s*.017,-.136,.01,.05,0,s*.13);
+      b.cylinder(7,.078,.081,.052,soft?BB:dark);
+      b.place(.021*s,-.169,.01,.05,0,s*.13);b.cylinder(7,.077,.079,.014,rescue?KIND.BONE:BB);
+      if(soft){b.place(s*.031,-.018,.006);b.octa(.091,.087,BA);}
+    },
+    fore(b,s){
+      if(id==='bigtee')return;
+      b.place(0,-.259,.055,-.2);b.cylinder(7,.056,.055,.044,BB);
+    },
+    shin(b,s){
+      if(id==='bigtee')return;
+      b.place(.006*s,-.039,.061);b.taper(.104,.04,.119,.047,.107,rigged?dark:BA);
+      b.place(.006*s,-.012,.084,.06);b.box(.074,.012,.012,rigged?BB:dark);
+    }
+  });
+}
+
+function headDetails(R) {
+  const id=R.fit.head, m=KIND.METAL,dark=KIND.ROCK;
+  part(R,R.nodes.phead||R.nodes.head,b=>{
+    if(id==='hood'||id==='ushanka'||id==='gasmask'){
+      // Elastic lamp band, a lathed reflector and a hooded lens.
+      b.place(0,.074,0);b.cylinder(12,.157,.157,.043,dark,{capTop:false});
+      b.place(0,.101,.144);b.box(.103,.062,.047,HA);
+      b.place(0,.103,.155,PI/2);b.cylinder(10,.035,.038,.031,m);
+      b.place(0,.103,.187,PI/2);b.cylinder(10,.029,.028,.006,HB);
+    }else if(id==='screen'){
+      for(let i=0;i<7;i++){
+        b.place(.17,.124-.032*i,.176);b.box(.024,.009,.009,KIND.METAL);
+      }
+      b.place(-.125,.196,-.03);b.box(.112,.034,.127,HA);
+      b.identity();b.limb([-.134,.202,-.027],[-.256,.337,-.104],.009,.005,m,6);
+    }else if(id==='leshyhead'||id==='pumpkin'){
+      for(let j=-3;j<=3;j++){
+        const v=Math.abs(j);
+        b.identity();b.limb([.054*j,.072,.062],[.087*j,.268+.044*Math.cos(5*j),-.079],.028,.002,j%2?KIND.WOOD:HA,5);
+        if(v>1)b.limb([.07*j,.178,-.014],[.096*j,.194,-.042],.009,.001,KIND.BONE,4);
+      }
+    }else if(id==='helmet'||id==='plaguemask'){
+      for(const s of [-1,1]){
+        const x=s*(id==='helmet'?.182:.129);
+        b.place(x,-.011,0,0,0,-s*PI/2);b.cylinder(10,.066,.059,.034,m);
+        b.place(x+s*.034,-.011,0,0,0,-s*PI/2);b.cylinder(10,.043,.039,.008,HB);
+        for(let i=0;i<4;i++){b.place(.032*s,-.028-i*.01,.137+i*.039);b.octa(.007,.007,m);}
+      }
+    }else{
+      // Layered scarf and trailing end. The bird has a brass keeper, the two
+      // animal masks have ear tags, the human haircuts have a communications set.
+      for(let i=0;i<3;i++){
+        b.place(0,-.176+.028*i,0,.05,0,.12-.09*i);b.cylinder(9,.165-.007*i,.16-.007*i,.039,i===1?HA:HB);
+      }
+      b.place(-.093,-.247,.151,.02,0,-.19);b.box(.074,.19,.018,HB);
+      if(id==='pigeonhead'){
+        b.place(.098,-.128,.128);b.box(.05,.037,.018,m);
+      }else if(id==='boykisser'||id==='strayhead'){
+        b.place(-.144,.109,.064,0,0,.16);b.box(.044,.07,.012,m);
+        b.place(-.144,.118,.074);b.box(.032,.009,.009,HA);
+      }else{
+        b.place(-.14,-.013,.003);b.box(.051,.128,.108,dark);
+        b.identity();b.limb([-.15,-.045,.025],[-.059,-.075,.142],.007,.006,m,5);
+        b.place(-.052,-.076,.139);b.box(.035,.024,.021,dark);
+      }
+    }
+  });
+}
+
 export function buildSurvivor(fitIn = null) {
   const fit = cleanFit(fitIn);
   const R = makeRig('survivor:' + shapeKey(fit));
@@ -1085,7 +1229,9 @@ export function buildSurvivor(fitIn = null) {
     N('kn' + L, th, 0, -0.42, 0.02);
   }
   BODY[fit.body](R);
+  fieldTailoring(R);
   HEAD[fit.head](R);
+  headDetails(R);
   R.dyes = dyeColors(fit);
   return R;
 }
@@ -1385,7 +1531,7 @@ export function poseCarryPart(rig, heavy = true) {
 
 // sitting in the УАЗ: the caller puts the root at the seat (the hips) and turns it the way the car faces.
 // driver: hands up on the wheel (steer turns them a little); t breathes
-// sit: (4.2) a car of its own can say how — { thigh, knee, recline } (the Trueno's buckets are low and laid back)
+
 export function poseSeated(rig, driver = false, t = 0, steer = 0, sit = null) {
   const n = rig.nodes;
   rig.root.rotation.x = 0;

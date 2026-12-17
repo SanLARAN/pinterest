@@ -44,6 +44,15 @@ export class Wardrobe {
     this.onClose = onClose;
     this.onChange = onChange; // (fit) when you walk out wearing something else
     this.el = $('wardrobePanel');
+    this.ownedOnly = false;
+    const filter = document.createElement('button');
+    filter.id='wardFilter';
+    filter.type='button';
+    filter.onclick=()=>{
+      this.ownedOnly=!this.ownedOnly;
+      this._renderItems();
+    };
+    $('wrModes').append(filter);
     this.btn = $('btnWardrobe');
     this.figHost = $('figStage');
     this.stageHost = $('wrStage');
@@ -104,6 +113,8 @@ export class Wardrobe {
   // tab: open on that tab (the menu's shop link opens the shop)
   open(tab = null) {
     if (this.shown) return;
+    if (!tab && this.slot==='shop')tab='head';
+    this.mode='items';
     if (tab && TABS.includes(tab)) {
       this.slot = tab;
       this.part = 0;
@@ -501,6 +512,10 @@ export class Wardrobe {
     const T = wt();
     const box = $('wrItems');
     box.textContent = '';
+    const filter=$('wardFilter');
+    filter.hidden=this.slot==='shop'||this.slot==='car';
+    filter.setAttribute('aria-pressed',String(this.ownedOnly));
+    filter.textContent=t(this.ownedOnly?'wardShow':'wardOwned');
     if (this.slot === 'shop') {
       for (const p of SHOP) {
         const own = hasProduct(p.id), sel = this.shopSel === p.id;
@@ -518,6 +533,7 @@ export class Wardrobe {
       return;
     }
     for (const it of this._list()) {
+      if(this.ownedOnly&&!owns(it.id))continue;
       const available=owns(it.id),worn = available && wardrobe[this.slot] === it.id;
       const card = document.createElement('button');
       card.className = `wr-card${worn ? ' on' : ''}${available?'':' locked'}`;
@@ -545,10 +561,10 @@ export class Wardrobe {
         : `<button class="btn primary wr-buy${short > 0 ? ' short' : ''}" data-buy="${p.id}"><span>${esc(S.buy)}</span><b>${GEM} ${p.price}</b></button>`;
       const pieces = p.items.map((id) => esc(T.items[id].name)).join(' + ');
       $('wrInfo').innerHTML = `<div class="wr-info-head"><h3>${esc(S.sets[p.id].name)}</h3><span class="wr-theme t-${first.theme}">${esc(T.theme[first.theme])}</span></div>`
-        + `<p>${esc(S.sets[p.id].desc)}</p><p class="wr-pieces">${pieces}${first.slot === 'car' ? ` · ${esc(S.carNote)}` : ''}</p>`
+        + `<p>${esc(S.sets[p.id].desc)}</p><p class="wr-pieces"><b>${esc(t('shopGear'))}</b> · ${pieces}${first.slot === 'car' ? ` · ${esc(S.carNote)}` : ''}</p>`
         + `<div class="wr-shoprow">${btn}${!own && short > 0 ? `<span class="wr-short">${esc(S.short.replace('{n}', short))} ${GEM}</span>` : ''}</div>`
         + `<p class="wr-earn">${esc(S.sub)}</p>`;
-      this.el.querySelector('[data-buy]')?.toggleAttribute('disabled',!!this.buying||worn);
+      this.el.querySelector('[data-buy]')?.toggleAttribute('disabled',!!this.buying||worn||(!own&&short>0));
       return;
     }
     const it = item(wardrobe[this.slot]);

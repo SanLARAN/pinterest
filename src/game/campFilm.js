@@ -65,7 +65,7 @@ const ACC = 0.32; // s to get up to speed / to stop
 const LEAD = 1.15; // how much of the walk in a player's shot shows
 const ACT = { torch: 2.6, tent: 2.1, fuel: 2.2, douse: 2.1 };
 const TAIL = 0.15;
-const BLEND = 0.24; // pose cross-fade at the start of a segment
+const BLEND = 0.39; // pose cross-fade at the start of a segment
 const STRIDE = 0.62; // m per half cycle of poseSurvivor's phase (π)
 
 const POSE_NODES = ['hips', 'chest', 'head', 'shL', 'shR', 'elL', 'elR', 'thL', 'thR', 'knL', 'knR'];
@@ -381,7 +381,7 @@ export class CampFilm {
     this.cues = {};
     this.props = [];
     this.propMat = createWorldMaterial();
-    this.day0 = 0.95; // the light of the last day (Game.startMorning's MORNING_LIGHT)
+    this.day0 = .59; // the light of the last day (Game.startMorning's MORNING_LIGHT)
     this._cam = new THREE.Vector3();
     this._look = new THREE.Vector3();
     this._v = new THREE.Vector3();
@@ -799,14 +799,18 @@ export class CampFilm {
     if (this.flap && tent) this.flap.scale.y = lerp(0.06, 1, smoothstep(0.34, 0.68, (tt - tent.actT0) / ACT.tent));
     // the sky: sunset, greying through the jobs; after the lamp a moonlit dark, so the last look still reads
     const work = smoothstep(T0 * 0.6, this.tFin, tt);
-    let L = lerp(this.day0, 0.5, work);
+    let L = lerp(this.day0, .35, work);
     const night = smoothstep(this.tLampOff, this.tLampOff + 1.2, tt);
-    L = lerp(L, 0.24, night);
+    L = lerp(L, .165, night);
     shared.uDawn.value = L;
     shared.uMorning.value = 1 - smoothstep(T0, this.tFin, tt);
     // the generator keeps running (objectives drives its lamp and hum) until it coughs out
     // ...the lamp's state is the film's time too: a seek past it puts it out, a seek back before it lights it again
     const ob = g.objectives;
+    if(tt>=this.tLampOff-1.85&&!this.cues.snap){
+      this.cues.snap=true;
+      if(!silent)g.audio?.branchSnap?.(-5,1.3,5,1.5,true);
+    }
     if (tt >= this.tLampOff && !this.cues.lamp) {
       this.cues.lamp = true;
       ob?.campFail?.();
@@ -948,6 +952,14 @@ export class CampFilm {
         capture(a.rig, this._B);
         blendInto(a.rig, this._A, this._B, smoothstep(0, BLEND, tt - s.t0));
       } else o = this._poseSeg(a, s, tt);
+      // A branch cracks behind the tent just before the lamp dies.
+      const turn=tt-this.tLampOff+1.85-.14*(a.seat||0);
+      const twitch=smoothstep(.04,.44,turn)*(1-smoothstep(1.6,2.95,turn));
+      if(Number.isFinite(twitch)){
+        a.rig.nodes.head.rotation.y+=.53*twitch;
+        a.rig.nodes.head.rotation.x-=.12*twitch;
+        a.rig.nodes.chest.rotation.y+=.19*twitch*smoothstep(.12,.7,turn);
+      }
       poseFur(a.rig, dt, o.spd || 0);
       a.seg = s;
       a.x = o.x;
@@ -1056,14 +1068,14 @@ export class CampFilm {
     if (s.kind === 'crane') {
       const kk = smoothstep(0, 1, clamp(tt / T0, 0, 1));
       // from the south, over the benches, towards the generator's lamp
-      p = [lerp(6.5, 3.2, kk), lerp(10.5, 2.6, kk), lerp(-14.5, -6.9, kk)];
+      p = [lerp(7.7, 1.8, kk)+1.2*Math.sin(kk*Math.PI), lerp(6.6, 1.36, kk), lerp(-10.4, -5.9, kk)];
       l = [lerp(-0.4, -0.7, kk), lerp(0.2, 0.75, kk), lerp(2.0, 1.6, kk)];
-      fov = lerp(46, 52, kk);
+      fov = lerp(37, 49, kk);
     } else if (s.kind === 'finale') {
       // from the east, past the flashlight: the fire's smoke, the tent, the generator's lamp going out
-      p = [lerp(8.6, 7.6, e), lerp(2.8, 2.5, e), lerp(1.2, 1.5, e)];
-      l = [-2.6, 1.15, 3.4];
-      fov = 54;
+      p = [lerp(6.5, 8.8, e), lerp(1.28, 1.82, e), lerp(1.4, -.4, e)];
+      l = [lerp(-1.6,-3.3,e),1.25,lerp(2.1,4.7,e)];
+      fov = 39 - 6*e;
     } else {
       const st = this.st[s.kind], a = s.a;
       const at = st.at, y0 = gy(at.x, at.z);
@@ -1096,8 +1108,13 @@ export class CampFilm {
         l = [lerp(chest[0], FIRE.x, 0.3), y0 + 0.95, lerp(chest[2], FIRE.z, 0.3)];
         fov = 52;
       }
-      // a slow push in through the shot
-      p = [lerp(p[0], l[0], 0.12 * e), lerp(p[1], l[1], 0.12 * e), lerp(p[2], l[2], 0.12 * e)];
+      // Dolly on an arc so the flame, cloth and hands shift against the tree line.
+      const arc=(s.kind==='tent'?.19:.34)*(e-.5);
+      const dx=p[0]-l[0], dz=p[2]-l[2], radius=1.1-.28*e;
+      p=[l[0]+radius*(dx*Math.cos(arc)-dz*Math.sin(arc)),
+        p[1]+.28-.44*e,l[2]+radius*(dx*Math.sin(arc)+dz*Math.cos(arc))];
+      p[1]=Math.max(gy(p[0],p[2])+.46,p[1]);
+      fov-=4+4*e;
     }
     return { p, l, fov, kind: s.kind };
   }

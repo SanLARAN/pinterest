@@ -27,6 +27,8 @@ import { qualityPlan } from './render/quality.js';
 import { effectiveGraphics } from './render/graphicsSettings.js';
 import './graphics.css';
 import './night-shift.css';
+import './dispatch.css';
+import { installDispatch } from './ui/dispatch.js';
 import { OmniShadows, SunShadow } from './render/shadows.js';
 import { cleanMap, runUrl, needsReload } from './core/maps.js'; // 3.0g: the two участка and how the menu switches
 import { mapOpen } from './core/mapUnlock.js'; // 3.0s: the bog is earned on the forestry
@@ -458,6 +460,7 @@ const account=new AccountUI({cloud,canOpen:()=>state==='menu'&&!wardrobe.isOpen(
 const keysHost=document.createElement('div');keysHost.className='keys-host';$('btnSettingsBack').before(keysHost); // (3.1e: hidden with the basic settings while advanced graphics is open)
 keysPanel=new KeysPanel({host:keysHost,input,uiSound:(k)=>{if(audio.ready)audio.uiClick();}});
 $('btnSettingsBack').addEventListener('click',()=>keysPanel.refresh());
+installDispatch({coop, lobby, menus, atlas, keysHost});
 const portraitOf=(fit,canvas)=>{if(!wardrobe.mq)return false;wardrobe.mq.still(fit,'head',canvas);return true;};
 // (3.0x) the full-screen profile: from your portrait or name in the corner, a friend's name, a name in the lobby
 const profile=new ProfileScreen({cloud,portrait:portraitOf,canOpen:()=>state==='menu'&&!wardrobe.isOpen()&&!atlas.isOpen()&&!lobby.starting,
@@ -818,7 +821,7 @@ function startRun(opts = {}) {
       game.tut.done = true;
     }
   }
-  beginRewards();
+  if (!game.hunt) beginRewards();
   state = 'playing';
   cloud.presenceChanged();
   setBodyState();
@@ -934,11 +937,13 @@ function resume() {
 
 // keepRoom: co-op "to the lobby" — stay in the room with your friends
 function toMenu(keepRoom = false) {
+  game?.opening.cancel();
+  game?.escape.cut?.film?.close();
   reel.close();
   account.close();endRewards({reason:'menu',time:game?.time,score:game?.score,gens:game?.objectives.count});overReward=null;
   const wasOnline = runOnline;
   // walking away from a night still leaves it in the atlas (what you met, what you started)
-  if (game && (state === 'playing' || state === 'paused') && (game.state === 'play' || game.state === 'dying')) {
+  if (game && !game.hunt && (state === 'playing' || state === 'paused') && (game.state === 'play' || game.state === 'dying')) {
     try {
       const started = game.objectives.gens.filter((g) => g.running).map((g) => ({ k: g.k, site: g.site && g.site.id }));
       recordNight({ ...game.stats, time: game.time }, { won: false, cause: game.player && !game.player.alive ? game.cause : null }, started);
@@ -1030,14 +1035,14 @@ function onEnd(res) {
   const team = online ? teamSummary() : null;
   // the purse: what the night brought in (getting away pays too)
   let escBonus = 0;
-  if (res.won && game.player.alive) {
+  if (!res.hunt && res.won && game.player.alive) {
     escBonus = EARN.escape;
     game.earnShards(escBonus);
   }
   stats.earned = game.stats.earned | 0;
   stats.escBonus = escBonus;
-  endRewards({reason:'end',won:res.won,time:stats.time,score:stats.score,gens:stats.gens});
-  try {
+  if (!res.hunt) endRewards({reason:'end',won:res.won,time:stats.time,score:stats.score,gens:stats.gens});
+  if (!res.hunt) try {
     const started = game.objectives.gens.filter((g) => g.running).map((g) => ({ k: g.k, site: g.site && g.site.id }));
     recordNight(stats, res, started);
     publishCard(); // (3.0x) the night is in the card friends see
@@ -1045,7 +1050,7 @@ function onEnd(res) {
   } catch (e) {
     console.warn('[atlas] could not record the night', e);
   }
-  const { rank, list } = submitScore({ name: settings.name || '???', score: game.score, time: stats.time, won: res.won, shards: stats.shards, gens: stats.gens, coop: online ? Math.max(team.length, game.teamSize || 1) : 0 });
+  const { rank, list } = res.hunt ? { rank: -1, list: [] } : submitScore({ name: settings.name || '???', score: game.score, time: stats.time, won: res.won, shards: stats.shards, gens: stats.gens, coop: online ? Math.max(team.length, game.teamSize || 1) : 0 });
   game.inventory.close(false);
   game.fieldView.reset();
   game.voiceMimic.clear();
@@ -1057,6 +1062,7 @@ function onEnd(res) {
   if (res.cause !== 'shiftEnd') highlights.note(hlEnd, { cause: res.cause }); // (3.1m: the last morning running out killed nobody)
   highlights.stop();
   menus.showOver(res, stats, rank, list, team); // (3.0r: res.map — the end screen speaks the ground's words)
+  if (res.hunt) game.hunt.results(res.hostLost);
   filmStrip.show(game.camItem?.film); // (4.0) the camera's frames: to the album, or to disk
   paintReelButton();
   // the night's own trailer: solo, a few moments to speak of, and you have not touched the results yet
@@ -1201,7 +1207,7 @@ function step(now, render) {
       game.applyView(camera, now / 1000);
       shared.uCam.value.copy(camera.position);
       game.hudUpdate(rawDt);
-      if (runOnline) mates.update(game, camera, false);
+      if (runOnline && !game.hunt) mates.update(game, camera, false);
       if (state === 'paused' && runOnline) {
         pauseVoices.tick();
         perf.voicesT = (perf.voicesT || 0) + rawDt;
@@ -1252,13 +1258,18 @@ function step(now, render) {
     return;
   }
   if (garageOn) {
-    if(account.isOpen())return;
+    if(account.isOpen() || !lobby.isOpen() && !garage.depart && !garage.cut && garage.view==='menu')return;
     garage.frame(rawDt);
     if(lobby.isOpen())lobby.place(garage.anchors());else home.place();
     return;
   }
 
   if(state==='menu')home.place(); // includes the book's 2D-cover fallback if the garage could not initialise
+  if (state === 'playing' && (game?.opening.signal?.visible || game?.escape.cut?.film?.visible)) return;
+  if (state==='playing' && game?.inventory.cloth?.active) {
+    game.inventory.cloth.draw(renderer,rawDt);
+    return;
+  }
   sky.position.copy(camera.position);
   motes.material.uniforms.uPix.value = 9 * (post.h / 900);
   game._bufferH = post.h; // (the fire's water beads size themselves in world metres)

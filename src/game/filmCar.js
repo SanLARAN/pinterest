@@ -1,4 +1,4 @@
-// (4.2) The road film's car is the host's own, out of the garage: the УАЗ or the Trueno (a convertible now), in
+
 // the host's two colours, on their rims, behind their tint, with their stickers — the same car the room watched
 // in the lobby, not a khaki stand-in. Built from the garage's models (ui/garageSet.js CAR_MODELS) and drawn in
 // the world's material with the paint and the stickers let into it (render/carPaint.js).
@@ -7,28 +7,16 @@
 // on a pivot near its centre of mass (it leans in the turns and dips when it brakes), and inside it everything
 // that rides on the springs: the body, the steering wheel, the pop-ups, the glass, the stickers.
 import * as THREE from 'three';
-import { CAR_MODELS, buildSteering, CARP, TRUENO_P } from '../ui/garageSet.js';
+import { CAR_MODELS, buildSteering, CARP } from '../ui/garageSet.js';
 import { SEATS as UAZ_SEATS, geometryOf } from './uaz.js';
 import { cleanLook } from './carLook.js';
 import { carWorldMaterial, stickerTexture, decalGeometry, tintMaterial } from '../render/carPaint.js';
 
 // how the film seats the crew in each car: hips (car-local), the spot outside where they get out, how they sit.
-// cam: how much lower the cabin is than the УАЗ's (the close shots come down with it). over: no door of its own
-// (the Trueno has two): out over the side, the way you get out of a convertible when nobody is looking.
 export const FILM_CARS = {
   uaz: {
     seats: UAZ_SEATS.map((s) => ({ hip: s.hip, door: s.door })),
     pose: null, cam: 0, wheelR: CARP.wheelR, pivotY: 0.75,
-  },
-  trueno: {
-    seats: [
-      { hip: [-0.02, 0.5, 0.36], door: [-0.05, 0, 1.4] },
-      { hip: [-0.02, 0.5, -0.36], door: [-0.05, 0, -1.4] },
-      { hip: [0.98, 0.53, 0.34], door: [1.05, 0, 1.45], over: true },
-      { hip: [0.98, 0.53, -0.34], door: [1.05, 0, -1.45], over: true },
-    ],
-    pose: { front: { thigh: -1.22, knee: 0.55, recline: -0.28 }, rear: { thigh: -1.45, knee: 1.5, recline: -0.12 } },
-    cam: -0.42, wheelR: TRUENO_P.wheelR, pivotY: 0.5,
   },
 };
 

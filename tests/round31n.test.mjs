@@ -31,7 +31,7 @@ const { CFG } = await import('../src/core/config.js');
 const { World } = await import('../src/world/world.js');
 const { Game } = await import('../src/game/game.js');
 const { ForestOpening, CampFilm, RoadFilm } = await import('../src/game/intro.js');
-const { arrivalPath, beatPulse, BEAT, BEAT0, ROLES, TF, TUNE_AT } = await import('../src/game/roadFilm.js');
+const { arrivalPath, signalAt, ROLES, TF, TUNE_AT } = await import('../src/game/roadFilm.js');
 const { t, setLang } = await import('../src/core/i18n.js');
 const anyFn = new Proxy(function () {}, { get: () => anyFn, apply: () => undefined });
 function mkGame() {
@@ -102,11 +102,14 @@ test('Enter on the road skips the whole opening: the night begins within a secon
   assert.equal(g.escape.car.visible, true);
 });
 
-test('a job per seat, the radio tuned at its time, nods on the song\'s beat', () => {
+test('the crew react to the transmission in four waves, even when seeking', () => {
   assert.deepEqual(ROLES, ['drive', 'radio', 'sleep', 'map']);
-  assert.ok(Math.abs(beatPulse(BEAT0) - 1) < 1e-9, 'a nod on the downbeat');
-  assert.ok(beatPulse(BEAT0 + BEAT * 0.5) < 0.1, 'and down between');
-  assert.equal(beatPulse(-1), 0, 'no song, no nod');
+  for (const x of [10.98,18.9,26.76,39.6]){
+    assert.equal(signalAt(x),0);
+    assert.ok(signalAt(x+.4)>.99);
+    assert.equal(signalAt(x+3.5),0);
+    assert.ok(signalAt(x+.01)<.01);
+  }
   const film = src('src/game/roadFilm.js');
   assert.match(film, /hit\('radioOn', TUNE_AT - 0\.3, \(\) => \{\s+this\.radio = au\.carRadio\?\.\(\) \|\| null;/);
   assert.match(film, /hit\('off', this\.tOff,/, 'the ignition cuts the song');

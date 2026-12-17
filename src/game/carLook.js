@@ -11,7 +11,7 @@ export const RIMS = ['stock', 'steel', 'spoke5', 'mesh', 'dish', 'turbine'];
 // what a rim is painted with: a material kind (ui/garageSet.js GK / CK); stock = the model's own
 export const RIM_TONES = { stock: -1, chrome: 23, silver: 36, black: 25, gold: 46, white: 34, red: 37, body: 52 };
 export const RIM_TONE_IDS = Object.keys(RIM_TONES);
-// each style's own colour when the tone is left at stock (BBS gold for the mesh, as on every second AE86)
+
 export const RIM_DEFAULT = { stock: 23, steel: 36, spoke5: 23, mesh: 46, dish: 23, turbine: 36 };
 export const TINTS = 4; // 0 none … 3 limo
 export const TINT_ALPHA = [0, 0.38, 0.6, 0.82];

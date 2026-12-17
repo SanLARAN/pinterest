@@ -32,20 +32,31 @@ export class QuickWheel {
     el.id = 'quickWheel';
     el.hidden = true;
     el.innerHTML = `<div class="qw-ring" role="menu">${[0, 1, 2, 3].map((i) => `<button type="button" class="qw-slot qw-${i}" data-i="${i}" role="menuitem"></button>`).join('')}<div class="qw-hub" aria-live="polite"><b class="qw-name"></b><span class="qw-sub"></span></div></div><p class="qw-hint"></p>`;
+    // The annuli are actual hit targets. Labels sit over the same four sectors.
+    const ring=el.querySelector('.qw-ring');
+    const dial=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    dial.setAttribute('viewBox','-220 -220 440 440');
+    dial.classList.add('dial');
+    dial.setAttribute('aria-hidden','true');
+    dial.innerHTML=[0,1,2,3].map(i=>`<g transform="rotate(${i*90})">
+      <path data-i="${i}" d="M-145 -150 A209 209 0 0 1 145 -150 L59 -64 A87 87 0 0 0 -59 -64Z"/>
+      <path class="rim" d="M-143 -154 A210 210 0 0 1 143 -154"/></g>`).join('');
+    ring.prepend(dial);
+    this.dial=dial;
     host.append(el);
     // touch (or a free mouse): tap a pocket to pick it, anywhere else to close
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       const b = e.target.closest('[data-i]');
-      if (b && !b.disabled) { this.sel = +b.dataset.i; this.commit(); } else this.close();
+      if (b && this.getGame()?.inventory.slots[+b.dataset.i]) { this.sel = +b.dataset.i; this.commit(); } else this.close();
     });
   }
 
   // the backpack key went down
   press() {
     const g = this.getGame();
-    if (!g) return;
+    if (!g || g.hunt) return;
     if (this.open) { this.close(); return; } // a second press closes it (a touch wheel, a key that got stuck)
     if (g.inventory.opened) { g.inventory.close(); return; }
     this.hold = { t: performance.now(), touch: !!this.input.touch };
@@ -137,7 +148,10 @@ export class QuickWheel {
     kinds.forEach((kind, i) => {
       const b = this.el.querySelector(`.qw-${i}`);
       const sel = i === this.sel;
+      this.dial.children[i].setAttribute('class',sel?'aim':kind===inv.equipped&&kind?'drawn':kind?'loaded':'vacant');
+      b.dataset.num='0'+(i+1);
       if (!kind) {
+        b.removeAttribute('aria-label');
         b.className = `qw-slot qw-${i} empty${sel ? ' sel' : ''}`;
         b.disabled = true;
         b.innerHTML = `<span class="qw-n">${esc(t('qwEmpty'))}</span>`;

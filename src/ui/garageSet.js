@@ -760,7 +760,7 @@ export function rim(b, r, w, sz, style, K) {
     for (let k = 0; k < 5; k++) spoke((k / 5) * PI * 2 + PI / 2, r * 0.12, r * 0.53, w * 0.42, r * 0.07, K);
     disc(r * 0.17, w * 0.42, 0.05, K, 10);
     nut(r * 0.1, 5, w * 0.45, CH, 0.009);
-  } else if (style === 'mesh') { // a cross-spoke mesh (the BBS on the Trueno in every second film)
+  } else if (style === 'mesh') {
     disc(r * 0.6, w * 0.2, 0.02, D);
     lip(r * 0.52, r * 0.62, w * 0.45, CH);
     for (let k = 0; k < 10; k++) {
@@ -839,200 +839,13 @@ export function buildCarGlass() {
   return b.toArrays();
 }
 
-// ---------------- the other car: a Toyota Sprinter Trueno (AE86), from the shop ----------------
-// Same frame as the УАЗ (nose toward −x, driver's side +z, facing you). Low and long: two-tone "panda" paint
-// (CK.A over CK.B), pop-up headlights on their own hinges (see buildTruenoPod), the wide tail-lamp bar.
-// (4.2) A convertible now: the roof, the B- and C-pillars and the hatch are gone; a low windscreen in its frame,
-// the belt line kicking up behind the doors to a short boot lid with a ducktail, the soft top folded down
-// behind the back seat under its boot cover. With a roof, everyone who vaulted in over the side in the garage
-// (ui/boarding.js) went through it — and the road film could not see who was in the car.
-export const TRUENO_P = {
-  wheelX: 1.2, wheelZ: 0.68, wheelR: 0.29, wheelW: 0.19,
-  head: [[-1.79, 0.91, 0.52], [-1.79, 0.91, -0.52]], // the lamps, flipped up
-  tail: [[2.05, 0.76, 0.55], [2.05, 0.76, -0.55]],
-  exhaust: [2.13, 0.24, -0.46],
-  dash: [-0.52, 0.88, 0.36],
-  key: [-0.42, 0.8, 0.22],
-  wheelC: [-0.3, 0.92, 0.36],
-  wheelN: [0.9, 0.38, 0],
-  wheelRad: 0.18,
-  horn: [-0.3, 0.92, 0.36],
-  pod: { x: -1.62, y: 0.8, z: 0.52, len: 0.3, open: 1.3 }, // the pop-ups' hinges (rear edge), and how far they open
-  screen: { x0: -0.76, y0: 0.8, x1: -0.27, y1: 1.2 }, // the windscreen's frame: its foot and its top rail
-};
-
-// letters: the tofu shop on the driver's door (4.2: a sticker of your own on the door takes its place)
-export function buildTruenoBody(letters = true) {
-  const b = new MeshBuilder(8192);
-  const A = CK.A, B = CK.B, D = GK.DARK;
-  const W = 0.8; // half width
-  const SPLIT = 0.46; // the side moulding: black below, white above
-  const SC = TRUENO_P.screen;
-  // the nose: in front of the front wheels, over them, the engine bay between them
-  boxAt(b, -1.76, (0.22 + SPLIT) / 2, 0, 0.44, SPLIT - 0.22, 2 * W, B);
-  boxAt(b, -1.76, (SPLIT + 0.74) / 2, 0, 0.44, 0.74 - SPLIT, 2 * W, A);
-  boxAt(b, -1.2, 0.69, 0, 0.64, 0.1, 2 * W, A); // over the front wheels
-  boxAt(b, -1.2, 0.42, 0, 0.64, 0.4, 1.0, D); // the engine bay, between them
-  // the hood: a long low slope down to the nose
-  b.place(-1.36, 0.79, 0, 0, 0, 0.035);
-  b.box(1.24, 0.04, 2 * W - 0.02, A);
-  // the pop-ups' wells (the pods themselves turn: buildTruenoPod)
-  for (const s of [-1, 1]) boxAt(b, -1.77, 0.74, s * 0.52, 0.31, 0.1, 0.33, D);
-  boxAt(b, -1.995, 0.6, 0, 0.03, 0.05, 1.1, D); // a slot of a grille
-  // the bumpers, black, with the indicators in them
-  boxAt(b, -2.03, 0.33, 0, 0.12, 0.2, 2 * W + 0.02, D);
-  for (const s of [-1, 1]) boxAt(b, -2.095, 0.35, s * 0.6, 0.012, 0.05, 0.16, GK.YELLOW);
-  boxAt(b, 2.06, 0.33, 0, 0.12, 0.2, 2 * W + 0.02, D);
-  // the cowl under the windscreen, side to side
-  boxAt(b, -0.68, 0.8, 0, 0.2, 0.03, 2 * W - 0.04, A);
-  // the sides (the cabin open above them): the doors, the rear quarters over the rear wheels
-  for (const s of [-1, 1]) {
-    const z = s * (W - 0.025);
-    const z0 = s > 0 ? W - 0.05 : -W, z1 = s > 0 ? W : -W + 0.05;
-    boxAt(b, 0.0, (0.22 + SPLIT) / 2, z, 1.76, SPLIT - 0.22, 0.05, B);
-    boxAt(b, 0.0, (SPLIT + 0.79) / 2, z, 1.76, 0.79 - SPLIT, 0.05, A);
-    boxAt(b, 1.2, 0.695, z, 0.64, 0.19, 0.05, A); // over the rear wheel
-    // the rear quarter: from the door's back edge the belt line rises to the boot lid
-    slab(b, [[0.46, 0.785], [1.54, 0.785], [1.54, 0.935], [1.0, 0.915], [0.46, 0.83]], z0, z1, A);
-    boxAt(b, 1.2, 0.45, s * 0.53, 0.64, 0.32, 0.03, D); // its inner well
-    boxAt(b, -1.2, 0.45, s * 0.53, 0.64, 0.32, 0.03, D);
-    boxAt(b, 0.0, SPLIT, z + s * 0.03, 3.9, 0.035, 0.02, D); // the moulding
-    // door seams, the handle; the rubber along the top of the door (the side glass is wound down into it)
-    boxAt(b, -0.76, 0.52, z + s * 0.028, 0.012, 0.52, 0.008, D);
-    boxAt(b, 0.46, 0.55, z + s * 0.028, 0.012, 0.58, 0.008, D);
-    boxAt(b, 0.3, 0.7, z + s * 0.034, 0.12, 0.022, 0.02, D);
-    boxAt(b, -0.15, 0.8, s * (W - 0.03), 1.22, 0.022, 0.065, D);
-    boxAt(b, -0.15, 0.62, s * (W - 0.056), 1.12, 0.28, 0.012, D); // the door's inside, a black card
-    boxAt(b, 0.98, 0.7, s * (W - 0.056), 0.86, 0.22, 0.012, D); // ...and beside the back seat
-    // a mirror on the door's corner
-    b.place(-0.66, 0.9, s * 0.86, 0, s * 0.25, 0);
-    b.box(0.08, 0.07, 0.12, D);
-    b.identity();
-    b.limb([-0.66, 0.81, s * 0.79], [-0.66, 0.88, s * 0.84], 0.012, 0.012, D, 4);
-    // the windscreen's frame: its pillar, raked like the coupé's, a hand shorter
-    b.identity();
-    b.limb([SC.x0, SC.y0, s * 0.74], [SC.x1, SC.y1, s * 0.685], 0.026, 0.024, D, 4);
-  }
-  boxAt(b, SC.x1, SC.y1 + 0.005, 0, 0.06, 0.04, 1.4, D); // the top rail
-  b.place(SC.x1 + 0.03, SC.y1 - 0.05, 0.0, 0, 0.1, 0);
-  b.box(0.03, 0.05, 0.18, D); // the rear-view mirror on it
-  b.place(SC.x1 + 0.02, SC.y1 - 0.02, 0.0);
-  b.box(0.012, 0.03, 0.012, D);
-  // "藤原とうふ店（自家用）" on the driver's door — strokes of black, the way it reads from across a garage
-  if (letters) {
-    const zf = W + 0.004;
-    let x = -0.6;
-    for (let g = 0; g < 9; g++) {
-      const w = g === 6 || g === 8 ? 0.03 : 0.065;
-      const strokes = (g * 7 + 3) % 4 + 2;
-      for (let k = 0; k < strokes; k++) {
-        const vert = (k + g) % 2 === 0;
-        boxAt(b, x + (k % 3) * w * 0.33, 0.6 + ((k * 5 + g) % 3) * 0.018, zf, vert ? 0.007 : w * 0.7, vert ? 0.05 : 0.007, 0.004, D);
-      }
-      x += w + 0.025;
-    }
-  }
-  // behind the back seat: the soft top folded down in its well, under a black boot cover
-  b.place(1.39, 0.9, 0, PI / 2, 0, 0);
-  b.cylinder(8, 0.085, 0.085, 1.34, D, { y0: -0.67, capBottom: true });
-  boxAt(b, 1.4, 0.875, 0, 0.26, 0.05, 1.46, D);
-  for (const z of [-0.5, 0, 0.5]) boxAt(b, 1.39, 0.99, z, 0.05, 0.012, 0.05, GK.CHROME); // its press studs
-  // the boot: the tail's panel, its lid, a little ducktail on the lid, the lamp bar across the tail, the plate
-  boxAt(b, 1.78, (0.22 + SPLIT) / 2, 0, 0.5, SPLIT - 0.22, 2 * W, B);
-  boxAt(b, 1.78, (SPLIT + 0.94) / 2, 0, 0.5, 0.94 - SPLIT, 2 * W, A);
-  boxAt(b, 1.53, 0.9, 0, 0.04, 0.06, 2 * W - 0.1, A); // the front edge of the boot, behind the cover
-  b.place(1.79, 0.945, 0, 0, 0, -0.02);
-  b.box(0.52, 0.025, 2 * W - 0.06, A); // the lid
-  boxAt(b, 1.535, 0.95, 0, 0.012, 0.006, 2 * W - 0.1, D); // its seam
-  b.place(2.0, 0.972, 0, 0, 0, -0.18);
-  b.box(0.1, 0.022, 2 * W - 0.14, A); // the ducktail
-  boxAt(b, 2.035, 0.76, 0, 0.02, 0.1, 1.5, GK.TAILLAMP);
-  boxAt(b, 2.04, 0.76, 0, 0.012, 0.025, 0.3, D); // the garnish between the lamps
-  boxAt(b, 2.04, 0.55, 0, 0.012, 0.11, 0.33, GK.PAPER); // the plate
-  b.place(1.86, 0.24, TRUENO_P.exhaust[2], 0, 0, PI / 2);
-  b.cylinder(6, 0.035, 0.035, 0.6, D, { y0: -0.3 });
-  // inside: the floor, the dash and its gauges, the column, two buckets and a bench, the gear stick
-  boxAt(b, 0.32, 0.22, 0, 2.4, 0.04, 2 * W - 0.1, D);
-  boxAt(b, -0.62, 0.8, 0, 0.26, 0.18, 2 * W - 0.1, D);
-  boxAt(b, -0.54, 0.9, 0, 0.14, 0.03, 2 * W - 0.12, D);
-  for (const dz of [-0.07, 0.07]) {
-    b.place(TRUENO_P.dash[0] + 0.05, TRUENO_P.dash[1] - 0.02, TRUENO_P.dash[2] + dz, 0, 0, PI / 2 - 0.3);
-    b.cylinder(8, 0.04, 0.04, 0.01, GK.DASH, { y0: -0.005 });
-  }
-  b.place(-0.5, 0.8, TRUENO_P.wheelC[2], 0, 0, -(PI / 2 - 0.4));
-  b.box(0.035, 0.22, 0.035, D, { bottom: true });
-  for (const s of [1, -1]) {
-    const z = s * 0.36;
-    boxAt(b, 0.04, 0.37, z, 0.48, 0.1, 0.46, GK.SEAT);
-    b.place(0.28, 0.42, z, 0, 0, 0.3);
-    b.box(0.1, 0.62, 0.44, GK.SEAT, { bottom: true });
-    b.place(0.43, 1.0, z, 0, 0, 0.3);
-    b.box(0.08, 0.16, 0.26, GK.SEAT, { bottom: true }); // the headrest
-  }
-  boxAt(b, 1.0, 0.4, 0, 0.42, 0.1, 1.3, GK.SEAT);
-  b.place(1.22, 0.45, 0, 0, 0, 0.28);
-  b.box(0.08, 0.45, 1.28, GK.SEAT, { bottom: true });
-  boxAt(b, 0.36, 0.42, 0, 0.5, 0.16, 0.2, D); // the tunnel's console between the buckets
-  b.place(-0.26, 0.36, 0.0, 0, 0, -0.2);
-  b.box(0.02, 0.3, 0.02, D, { bottom: true });
-  b.place(-0.2, 0.65, 0.0);
-  b.octa(0.028, 0.028, D);
-  return b.toArrays();
-}
-
-// one pop-up headlight, in its hinge's frame: the white lid on top (flush with the hood when shut), the
-// black face with the round lamp underneath — up, it turns to face forward
-export function buildTruenoPod() {
-  const b = new MeshBuilder(512);
-  const L = TRUENO_P.pod.len;
-  boxAt(b, -L / 2, -0.055, 0, L, 0.11, 0.3, CK.A);
-  boxAt(b, -L / 2, -0.113, 0, L - 0.01, 0.008, 0.29, GK.DARK);
-  b.place(-L / 2, -0.115, 0, PI, 0, 0);
-  b.cylinder(10, 0.07, 0.07, 0.012, GK.HEADLAMP, { y0: 0 });
-  return b.toArrays();
-}
-
-export function buildTruenoWheels(only = -1, look = null) {
-  const b = new MeshBuilder(4096);
-  const { wheelX: x, wheelZ: z, wheelR: r, wheelW: w } = TRUENO_P;
-  const L = cleanLook(look);
-  const K = rimKind(L, GK.CHROME);
-  [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([sx, sz], i) => {
-    if (only >= 0 && i !== only) return;
-    const cx = only >= 0 ? 0 : sx * x, cz = only >= 0 ? 0 : sz * z, cy = only >= 0 ? 0 : r;
-    b.place(cx, cy, cz, PI / 2, 0, 0);
-    tyre(b, r, w, GK.RUBBER, 12, true);
-    if (L.rim !== 'stock') {
-      b.place(cx, cy, cz, PI / 2, 0, 0);
-      rim(b, r, w, sz, L.rim, K);
-      return;
-    }
-    b.place(cx, cy, cz + sz * w * 0.38, PI / 2, 0, 0);
-    b.cylinder(10, r * 0.62, r * 0.62, 0.025, K, { y0: -0.012, capBottom: true });
-    for (let k = 0; k < 4; k++) { // four spokes of black
-      b.place(cx, cy, cz + sz * w * 0.46, PI / 2, (k / 4) * PI * 2 + 0.4, 0);
-      b.box(0.035, 0.02, r * 1.05, GK.DARK);
-    }
-  });
-  return b.toArrays();
-}
-
-// faint glass: the windscreen in its frame (the side windows are down, the roof is off)
-export function buildTruenoGlass() {
-  const b = new MeshBuilder(64);
-  const SC = TRUENO_P.screen;
-  b.identity();
-  b.quadN([SC.x0 + 0.02, SC.y0 + 0.01, 0.73], [SC.x0 + 0.02, SC.y0 + 0.01, -0.73], [SC.x1 - 0.01, SC.y1 - 0.01, -0.68], [SC.x1 - 0.01, SC.y1 - 0.01, 0.68], [-1, 0.8, 0], GK.GLASS);
-  return b.toArrays();
-}
 
 // the lobby's cars: what each is built of, and where its driver sits (car-local) and how.
 // seats (4.2): the lobby places' seats when it is not the УАЗ (ui/boarding.js keeps the УАЗ's own);
 // decals: where the tuning's stickers go (game/carLook.js) — the middle of each, which way is out, which way up,
-// how big at ×1 (a door and a quarter on each side; the hood; the tail: the УАЗ's spare, the Trueno's boot lid)
+
 const HOOD_N = (a) => [-Math.sin(a), Math.cos(a), 0];
 const HOOD_UP = (a) => [Math.cos(a), Math.sin(a), 0];
-const doorSticker = (look) => cleanLook(look).st.some((s) => s.at === 'door');
 export const CAR_MODELS = {
   uaz: {
     P: CARP, len: 4.0, wid: 1.78,
@@ -1044,20 +857,6 @@ export const CAR_MODELS = {
       hood: [{ p: [-1.36, 1.092, 0], n: HOOD_N(0.025), up: HOOD_UP(0.025), s: 0.7 }],
       rear: [1, -1].map((s) => ({ p: [0.52, 1.0, s * 0.893], n: [0, 0, s], up: [0, 1, 0], s: 0.32 })),
       tail: [{ p: [2.292, 0.98, 0.3], n: [1, 0, 0], up: [0, 1, 0], s: 0.44 }],
-    },
-  },
-  trueno: {
-    P: TRUENO_P, len: 4.24, wid: 1.64,
-    body: (look = null) => buildTruenoBody(!doorSticker(look)), bodyKey: (look) => (doorSticker(look) ? 'own' : 'tofu'),
-    wheels: (only = -1, look = null) => buildTruenoWheels(only, look), glass: buildTruenoGlass, pod: buildTruenoPod,
-    driver: { pos: [-0.02, 0, 0.36], hips: 0.5, recline: -0.28, thigh: -1.22, knee: 0.55 },
-    seats: { 1: [0.98, 0, 0.34], 2: [-0.02, 0, -0.36], 3: [0.98, 0, -0.34] },
-    engine: [-1.3, 0.9, 0], mirror: [TRUENO_P.screen.x1 + 0.03, TRUENO_P.screen.y1 - 0.05, 0.02], tailAt: [2.05, 0.76, 0],
-    decals: {
-      door: [1, -1].map((s) => ({ p: [-0.2, 0.625, s * 0.8], n: [0, 0, s], up: [0, 1, 0], s: 0.3 })),
-      hood: [{ p: [-1.36, 0.811, 0], n: HOOD_N(0.035), up: HOOD_UP(0.035), s: 0.6 }],
-      rear: [1, -1].map((s) => ({ p: [1.2, 0.75, s * 0.8], n: [0, 0, s], up: [0, 1, 0], s: 0.26 })),
-      tail: [{ p: [1.765, 0.959, 0], n: [0.02, 1, 0], up: [-1, 0.02, 0], s: 0.38 }],
     },
   },
 };

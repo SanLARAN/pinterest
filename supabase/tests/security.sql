@@ -9,7 +9,7 @@ begin
  x:=public.hush_initialize(a,p,'{"shards":100,"total":100,"owned":[]}');
  x:=public.hush_initialize(a,p,'{"shards":999,"total":999,"owned":[]}');if (x#>>'{wallet,shards}')::int<>100 then raise exception 'duplicate import';end if;
  x:=public.hush_buy(a,'leshy');x:=public.hush_buy(a,'leshy');if (x#>>'{wallet,shards}')::int<>60 then raise exception 'double debit';end if;
- caught:=false;begin perform public.hush_buy(b,'trueno');exception when others then caught:=true;end;if not caught then raise exception 'wrong-account write';end if;
+ caught:=false;begin perform public.hush_buy(b,'plague');exception when others then caught:=true;end;if not caught then raise exception 'wrong-account write';end if;
  x:=public.hush_save(a,null,p);if x->>'conflict'<>'true' then raise exception 'NULL CAS bypass';end if;
  perform public.hush_begin_run(a,r);x:=public.hush_finish_run(a,r,3,'{}');x:=public.hush_finish_run(a,r,3,'{}');if (x#>>'{snapshot,wallet,shards}')::int<>63 then raise exception 'reward replay';end if;
  perform public.hush_friend_action(a,'request',b,null);select id into req from public.hush_friend_requests where sender_id=a and recipient_id=b;

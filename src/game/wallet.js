@@ -15,7 +15,7 @@ function load() {
       w.shards = Math.max(0, Math.floor(+raw.shards || 0));
       w.total = Math.max(w.shards, Math.floor(+raw.total || 0));
       w.version=Math.max(0,Math.floor(+raw.version||0));
-      if (Array.isArray(raw.owned)) w.owned = raw.owned.filter((x) => typeof x === 'string' && x.length < 32).slice(0, 64);
+      if (Array.isArray(raw.owned)) w.owned = raw.owned.filter((x) => ['leshy','plague','cosmos'].includes(x)).slice(0, 64);
     }
   } catch {
     /* a fresh wallet */
@@ -42,7 +42,7 @@ export function onWallet(fn) {
 let purchaseBackend=null;
 export function setPurchaseBackend(fn){purchaseBackend=fn;}
 export function reloadWallet(){Object.assign(wallet,load());save();}
-export function applyWallet(value){wallet.shards=Math.max(0,Math.floor(+value.shards||0));wallet.total=Math.max(wallet.shards,Math.floor(+value.total||0));wallet.version=Math.max(0,Math.floor(+value.version||0));wallet.owned=Array.isArray(value.owned)?[...new Set(value.owned.filter(v=>['leshy','plague','cosmos','trueno'].includes(v)))]:[];save();}
+export function applyWallet(value){wallet.shards=Math.max(0,Math.floor(+value.shards||0));wallet.total=Math.max(wallet.shards,Math.floor(+value.total||0));wallet.version=Math.max(0,Math.floor(+value.version||0));wallet.owned=Array.isArray(value.owned)?[...new Set(value.owned.filter(v=>['leshy','plague','cosmos'].includes(v)))]:[];save();}
 export {pendingRewards};
 export const EARN = { shard: 1, escape: 10 };
 
@@ -61,6 +61,7 @@ export function hasProduct(id) {
 
 // true: it's yours now (or already was)
 export function buyProduct(id, price) {
+  if (!['leshy','plague','cosmos'].includes(id)) return false;
   if (hasProduct(id)) return true;
   if(isAccountScope()){if(!purchaseBackend)return Promise.reject(new Error('cloud_offline'));return purchaseBackend(id);}
   if (wallet.shards < price) return false;

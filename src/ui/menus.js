@@ -320,6 +320,7 @@ export class Menus {
     const won = res.won;
     const isEsc = !!res.escaped;
     const bog = res.map === 'bog'; // (5.0a) «Топь» counts chapters: it has no generators and no car parts
+    $('over').classList.toggle('hunt-result',false);
     $('over').classList.toggle('won', won);
     $('overKicker').textContent = won
       ? `${bog ? t('l2WinKicker') : isEsc ? t('escKicker') : t('winKicker')} · ${fmtTime(stats.time)}`

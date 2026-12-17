@@ -82,7 +82,7 @@ export function carWorldMaterial(cc = ['#4e6b3c', '#8a6a48'], decalTex = null) {
     m.polygonOffset = true;
     m.polygonOffsetFactor = -1;
     m.polygonOffsetUnits = -4;
-  } else m.side = THREE.DoubleSide; // (the Trueno's cabin is open now: its quads are seen from inside too)
+  } else m.side = THREE.DoubleSide;
   m.needsUpdate = true;
   return m;
 }

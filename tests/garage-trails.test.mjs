@@ -48,7 +48,7 @@ test('a baked mesh append keeps material/hidden-edge bytes and honours its place
 });
 test('the atlas keeps its finite book-desk furniture without adding a dressing cabinet',()=>{
  for(const a of[buildAtlasDesk()]){assert.ok(a.count>200&&a.count<5000);assert.ok(a.pos.every(Number.isFinite));}
- assert.ok(owns('boykisser'),'the free existing outfit stays free');assert.equal(item('trueno').slot,'car');
+ assert.ok(owns('boykisser'),'the free existing outfit stays free');assert.equal(item('uaz').slot,'car');assert.ok(!item('trueno'));
 });
 test('Enter/Space on native menu controls never also emits global confirm/start/skip',()=>{
  const ow=globalThis.window,od=globalThis.document,listeners=new Map();

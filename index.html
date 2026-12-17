@@ -107,7 +107,9 @@
     <div id="menu" class="screen">
       <button id="btnAtlas" class="atlas-object" type="button" hidden><span></span></button>
       <div id="homeRoomCaption" data-i18n="homeSector"></div>
-      <div class="menu-wrap">
+      <div class="menu-wrap dossier">
+        <div class="coverArt" aria-hidden="true"></div>
+        <div class="stations"><i></i><span data-i18n="huntForest"></span> / 02.17</div>
         <div class="title-block">
           <h1 class="title" id="titleText" data-text="ТИШЕ">ТИШЕ</h1>
           <svg class="signal" viewBox="0 0 265 22" fill="none" stroke="currentColor" aria-hidden="true">
@@ -117,10 +119,16 @@
           <div class="menu-shift" data-i18n="homeNight"></div>
         </div>
         <div class="menu-main">
+          <div class="modeRail" id="modeRail" role="group">
+            <button type="button" id="modeStory" aria-pressed="true" data-i18n="modeStory"></button>
+            <button type="button" id="modeHunt" aria-pressed="false" data-i18n="modeHunt"></button>
+          </div>
+          <div class="modeSummary"><span data-i18n="storyIntro"></span><span data-i18n="huntIntro"></span></div>
           <!-- (3.1j) a game menu, not a stack of boxes: one list, the way to play first and biggest -->
           <nav class="home-list" id="homeList">
             <button class="home-item primary" id="btnPlay" type="button"><span class="hi-label" data-i18n="homeSolo">ОДНОМУ</span></button>
             <button class="home-item coop-btn" id="btnCoop" type="button"><span class="hi-label" id="btnCoopText" data-i18n="coopBtn">С ДРУЗЬЯМИ</span><span class="hi-meta coop-ico" aria-hidden="true"><i></i><i></i></span></button>
+            <button class="home-item" type="button" id="openAtlas"><span class="hi-label" data-i18n="huntAtlas"></span></button>
             <i class="home-rule" aria-hidden="true"></i>
             <button class="home-item" id="btnRange" type="button"><span class="hi-label" data-i18n="homeRange">ПОЛИГОН</span></button>
             <button class="home-item" id="btnWardrobe" type="button" aria-label="wardrobe"><span class="hi-label"></span><span class="fig-stage" id="figStage" hidden></span></button>
@@ -200,7 +208,13 @@
 
     <!-- settings -->
     <div id="settingsPanel" class="screen modal">
-      <div class="panel form-panel">
+      <div class="panel form-panel console">
+        <nav class="categories">
+          <button type="button" data-tab="video" data-i18n="ctlVideo" aria-pressed="true"></button>
+          <button type="button" data-tab="audio" data-i18n="ctlAudio"></button>
+          <button type="button" data-tab="controls" data-i18n="ctlKeys"></button>
+          <button type="button" data-tab="game" data-i18n="ctlGame"></button>
+        </nav>
         <h2 class="settings-basic-title" data-i18n="settings"></h2>
         <div class="form settings-basic">
           <label><span data-i18n="sVolume"></span><input type="range" id="sVolume" min="0" max="1" step="0.01" /></label>
@@ -246,6 +260,16 @@
     <div id="coopPanel" class="screen modal">
       <div class="panel form-panel coop">
         <h2 data-i18n="coopTitle">С ДРУЗЬЯМИ</h2>
+        <div class="roomModes">
+          <div class="modeRail">
+            <button type="button" id="roomStory" data-i18n="modeStory"></button>
+            <button type="button" id="roomHunt" data-i18n="modeHunt"></button>
+          </div>
+          <strong id="roomMap"></strong>
+          <p id="roomDesc"></p>
+          <small id="roomHelp"></small>
+          <button type="button" class="chip" id="swapSide" data-i18n="huntSwap"></button>
+        </div>
         <div id="coopHome" class="coop-view">
           <label class="callsign"><span data-i18n="callsign"></span><input id="coopName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="???" /></label>
           <p id="coopNameHint" class="callsign-locked" hidden></p>

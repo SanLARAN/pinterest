@@ -12,6 +12,7 @@ import {currentIdentity} from '../core/identity.js';
 import {socialWords} from './socialWords.js';
 import { roomMapOpen } from '../core/mapUnlock.js'; // 3.0s: the bog is earned on the forestry
 
+import { isBeast } from '../game/hunt.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]));
 const MIC_ON = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -361,7 +362,7 @@ export class Lobby {
     const btn = $('btnCoop');
     const inRoom = this.coop.active && !!this.coop.code;
     btn.classList.toggle('in-room', inRoom);
-    $('btnCoopText').textContent = inRoom ? t('coopBtnRoom').replace('{code}', this.coop.code) : t('coopBtn');
+    $('btnCoopText').textContent = !inRoom && this.coop.preferHunt ? t('huntPlay') : inRoom ? t('coopBtnRoom').replace('{code}', this.coop.code) : t('coopBtn');
   }
 
   render() {
@@ -371,6 +372,18 @@ export class Lobby {
     this.renderRules();
     const inRoom = this._inRoom();
     this.el.classList.toggle('room', inRoom);
+    const hunt = !!(inRoom ? c.rules.pvp : c.preferHunt);
+    this.el.classList.toggle('isHunt',hunt);
+    for(const mode of ['Story','Hunt']){
+      const b=$('room'+mode);
+      b.disabled=inRoom && (!c.isHost || c.phase!=='lobby');
+      b.setAttribute('aria-pressed',String((mode==='Hunt')===hunt));
+    }
+    $('swapSide').hidden=!hunt||!inRoom||!c.isHost||c.players().length<2;
+    $('roomMap').textContent=hunt?t('huntRegion'):t(inRoom&&c.rules.map==='bog'?'mapBog':'mapForest');
+    $('roomDesc').textContent=hunt&&inRoom?t(c.players().length<=2?'huntDuel':'huntTeams'):t(hunt?'huntIntro':'storyIntro');
+    $('roomHelp').textContent=hunt?t('huntDetail'):'';
+    this.rulesPanel.querySelectorAll('.map-line,.days-line,.rules-map-note').forEach(el=>el.hidden=hunt);
     this.el.classList.toggle('home', !inRoom);
     $('btnCreate').disabled = this.busy;
     $('btnJoin').disabled = this.busy;
@@ -398,7 +411,7 @@ export class Lobby {
     const start = $('btnStart');
     start.classList.toggle('hidden-host', !c.isHost);
     const waiting = c.notReady(); // (3.0y) the guests who have not ticked «ready»
-    start.disabled = !c.isHost || c.status === 'joining' || this.starting || !!c.ask || waiting.length > 0; // (3.0s) not while the bog is being asked about
+    start.disabled = (hunt && !c.canHunt()) || !c.isHost || c.status === 'joining' || this.starting || !!c.ask || waiting.length > 0; // (3.0s) not while the bog is being asked about
     start.title = c.ask ? t('ruleMapWait').replace('{names}', c.askNames().join(', ') || '…') : waiting.length ? t('coopWaitReady').replace('{names}', waiting.join(', ')) : '';
     const me = c.me();
     this.readyBtn.hidden = !this._inRoom() || this.starting || c.phase !== 'lobby' || !me || me.host || me.slot < 0; // (the host's ready is START)
@@ -464,6 +477,11 @@ export class Lobby {
         this.rows.set(w.key, el);
       }
       this._fillRow(el, w);
+      if(this.coop.rules.pvp && w.p && !w.wait){
+        const m=isBeast(seated,w.p.id,this.coop.rules.rotation);
+        el.dataset.team=t(m?'huntMonster':'huntHuman');
+        el.classList.toggle('monster',m);
+      }else delete el.dataset.team;
       const at = prev ? prev.nextSibling : list.firstChild;
       if (at !== el) list.insertBefore(el, at);
       prev = el;
@@ -535,8 +553,9 @@ export class Lobby {
     if (this.starting) main = `<span class="go">${esc(t('coopGo'))}</span>`;
     else if (c.status === 'version') main = `<span class="bad">${esc(t('coopVersion'))}</span>`;
     else if (c.status === 'joining') main = esc(t('coopJoining'));
+    else if (c.isHost && c.rules.pvp && !c.canHunt()) main = esc(t('huntWait'));
     else if (c.isHost && c.players().length > 1 && c.notReady().length) main = `<span class="warn">${esc(t('coopWaitReady').replace('{names}', c.notReady().join(', ')))}</span>`;
-    else if (c.isHost) main = esc(c.players().length > 1 ? (this.garage ? t('coopReadyHostCar') : t('coopReadyHost')) : t('coopWaitFriends'));
+    else if (c.isHost) main = esc(c.players().length > 1 ? (this.garage && !c.rules.pvp ? t('coopReadyHostCar') : t('coopReadyHost')) : t('coopWaitFriends'));
     else if (c.status === 'hostLost') main = `<span class="warn">${esc(t('coopHostLeft'))}</span>`;
     else if (!c.hostId) main = since > 14 ? `<span class="warn">${esc(t('coopNoHost'))}</span>` : esc(t('coopSearching'));
     else if (c.phase === 'game' && !(c.me() && c.me().inRun)) main = esc(t('coopInRun'));
@@ -560,7 +579,7 @@ export class Lobby {
   place(anchors) {
     this.placeRules();
     this._gateHint(); // the gates' cue follows the pointer, whichever way the camera settled
-    if (!this._inRoom() || !anchors || !anchors.length) return;
+    if (!this._inRoom() || !anchors || !anchors.length || !this.starting) return;
     const W = innerWidth, H = innerHeight;
     const top = this.garage ? this.garage.safe.top - 26 : 60;
     const bottom = H - (this.garage ? this.garage.safe.bottom : 180);

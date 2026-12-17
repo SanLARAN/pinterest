@@ -21,6 +21,7 @@ import { LANDMARKS, CAP } from '../world/world.js';
 import { Collision } from '../world/collision.js';
 import { GATE, BACK, buildGateLeaf, buildBackLeaf, exitPath, groundAt, roadHeight, lampFirst, inYard, FAR } from '../world/yard.js';
 import { PARTS, SLOTS, SEATS, WHEELS, MISSING, HOOD_HINGE, HOOD_OPEN, buildForestCar, buildPart, geometryOf } from './uaz.js';
+import { projectFilm } from '../ui/cinema.js';
 import { CARP } from '../ui/garageSet.js';
 
 const CARP_HEAD = CARP.head, CARP_TAIL = CARP.tail;
@@ -243,6 +244,7 @@ export class Escape {
     this.beaconT = 3;
     this.hum = null;
     this.idleNoiseT = 0;
+    this.cut?.film?.close();
     this.cut = null;
     this.departed = false;
     this.hinted = {};
@@ -1721,7 +1723,8 @@ export class Escape {
       const p = this.curve.getPointAt(s / this.curveLen);
       if (p.z >= CFG.ROAD.z - 9) { sTurn = s; break; }
     }
-    this.cut = { t: 0, s: 0, v: 0, sGate, sTurn, hit: false, yaw: this.car.rotation.y, cam: new THREE.Vector3(), look: new THREE.Vector3(), camInit: false, scream: false, merged: false, dawn: 0 };
+    this.cut = { t: 0, s: 0, v: 0, sGate, sTurn, hit: false, yaw: this.car.rotation.y, cam: new THREE.Vector3(), look: new THREE.Vector3(), camInit: false, scream: false, merged: false, dawn: 0,
+      film: projectFilm('reply', g.audio) };
     this.departed = true;
     // who's in the car (and you, if you are): sat in their seats for the ride
     this._dropCutRigs();
@@ -1759,6 +1762,7 @@ export class Escape {
     const g = this.g, c = this.cut;
     if (!c) return false;
     c.t += dt;
+    c.film?.sync(c.t);
     const T0 = 0.7;
     // speed: off the line, through the gate, up the cut, slow for the turn, then away
     let want;
@@ -1796,7 +1800,7 @@ export class Escape {
       c.v *= 0.7;
       for (const L of this.backLeaves) L.vel = 7.5;
       const gp = { x: this.Y.x, y: this.Y.y + 1, z: this.Y.z + BACK.z };
-      if (g.audio.ready && g.audio.gateCrash) g.audio.gateCrash(gp.x, gp.y, gp.z);
+      if (!c.film?.visible && g.audio.ready && g.audio.gateCrash) g.audio.gateCrash(gp.x, gp.y, gp.z);
       g.particles.burst(gp.x, gp.y, gp.z, 36, { color: [1, 0.85, 0.5], speed: 6, up: 2, life: 0.6, size: 0.05, gravity: -9, drag: 1 });
       g.addTrauma(0.45);
       g.pulses.emit(gp.x, gp.y, gp.z, g.time, { radius: 22, strength: 1.0, decay: 0.7, color: [0.9, 0.95, 1], kind: 'stone' });
@@ -1806,7 +1810,7 @@ export class Escape {
       c.scream = true;
       const fx = this.Y.front.x - 1.5, fz = this.Y.front.z - 2.5;
       const fy = g.world.terrain.height(fx, fz);
-      g.audio.screech(fx, fy + 2.4, fz, 0.9);
+      if (!c.film?.visible) g.audio.screech(fx, fy + 2.4, fz, 0.9);
       g.pulses.emit(fx, fy + 1.6, fz, g.time, { radius: 18, strength: 0.95, decay: 0.75, color: [1.0, 0.13, 0.08], kind: 'monster' });
       const rig = g.scareRig('listener');
       rig.root.position.set(fx, fy, fz);
@@ -1856,15 +1860,16 @@ export class Escape {
     const camT = new THREE.Vector3(), lookT = new THREE.Vector3();
     const t1 = 2.9, t2 = 4.3, t3 = 9.4;
     if (c.t < t1) {
-      camT.copy(car).addScaledVector(fwd, -5.2 - c.t * 0.4).addScaledVector(right, 1.6).add(_w.set(0, 1.7 + c.t * 0.15, 0));
-      lookT.copy(car).addScaledVector(fwd, 6).add(_w.set(0, 0.9, 0));
+      const low=smoothstep(0,t1,c.t);
+      camT.copy(car).addScaledVector(fwd,-3.7-low*2.7).addScaledVector(right,2.8-low*1.6).add(_w.set(0,.68+1.45*low,0));
+      lookT.copy(car).addScaledVector(fwd,-.6+low*3).add(_w.set(0,.92,0));
     } else if (c.t < t2) {
       const gx = this.Y.x - 6.5, gz = this.Y.z + BACK.z + 3.5;
-      camT.set(gx, this.Y.y + 1.5, gz);
+      camT.set(gx+smoothstep(t1,t2,c.t), this.Y.y + .83, gz);
       lookT.copy(car).add(_w.set(0, 0.9, 0));
     } else if (c.t < t3) {
       const k = smoothstep(t2, t3, c.t);
-      camT.copy(car).addScaledVector(fwd, -9 - k * 6).addScaledVector(right, 3 - k * 2).add(_w.set(0, 3 + k * 13, 0));
+      camT.copy(car).addScaledVector(fwd, -7 - k * 9).addScaledVector(right, 1.5 - k * 4).add(_w.set(0, 1.65 + k * 10, 0));
       lookT.copy(car).addScaledVector(fwd, 10 + k * 8).add(_w.set(0, 0.5, 0));
     } else {
       const k = smoothstep(t3, CUT_LEN, c.t);
@@ -1873,7 +1878,7 @@ export class Escape {
       lookT.copy(car).add(_w.set(0, 0.6, 0));
     }
     const cut1 = c.t >= t1 && c.t - dt < t1, cut2 = c.t >= t2 && c.t - dt < t2;
-    if (!c.camInit || cut1) {
+    if (!c.camInit || cut1 || cut2 || (c.t>=t3 && c.t-dt<t3)) {
       c.cam.copy(camT);
       c.look.copy(lookT);
       c.camInit = true;
@@ -1893,7 +1898,7 @@ export class Escape {
     if (!c) return false;
     camera.position.copy(c.cam);
     camera.lookAt(c.look);
-    const fov = 62;
+    const fov = 44+11*smoothstep(1,4.3,c.t)-16*smoothstep(7,12,c.t);
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -1914,6 +1919,7 @@ export class Escape {
   }
 
   endCut() {
+    this.cut?.film?.close();
     shared.uHead.value.w = 0;
     if (this.engineSnd) { this.engineSnd.stop(2.5); this.engineSnd = null; }
   }

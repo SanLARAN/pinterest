@@ -8,7 +8,7 @@ import {cleanScreen} from '../game/screenFace.js';
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 const n=(v,max=1e9)=>Math.max(0,Math.min(max,Math.floor(Number.isFinite(+v)?+v:0)));
 const name=v=>String(v||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,14);
-export const PRODUCTS=['leshy','plague','cosmos','trueno'];
+export const PRODUCTS=['leshy','plague','cosmos'];
 export function cleanWallet(raw){const v=obj(raw),shards=n(v.shards),owned=Array.isArray(v.owned)?[...new Set(v.owned.filter(id=>PRODUCTS.includes(id)))]:[];return{shards,total:Math.max(shards,n(v.total)),owned,version:n(v.version)};}
 export function cleanSettings(raw){const v=obj(raw),d=defaultSettings(),out={};for(const k of['lang','volume','music','mouseSens','invertY','voiceEcho','scares','radar','name','tutorialDone','lobbyHideNames','shiftDays','shiftMap'])out[k]=d[k];out.lang=['ru','en'].includes(v.lang)?v.lang:d.lang;out.name=name(v.name);for(const k of['invertY','voiceEcho','radar','tutorialDone','lobbyHideNames'])if(typeof v[k]==='boolean')out[k]=v[k];for(const[k,max]of[['volume',1],['music',1],['mouseSens',4]])if(Number.isFinite(v[k]))out[k]=Math.max(k==='mouseSens'?.1:0,Math.min(max,v[k]));if(typeof v.scares==='string'&&['full','less','off','reduced','lite'].includes(v.scares))out.scares=v.scares;if([2,4,6].includes(v.shiftDays))out.shiftDays=v.shiftDays;if(v.shiftMap==='bog'||v.shiftMap==='forest')out.shiftMap=v.shiftMap;return out;}
 function safeMap(v,boolean=false){const out={};for(const[k,value]of Object.entries(obj(v)).slice(0,96))if(/^[a-z0-9_:-]{1,40}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k))out[k]=boolean?!!value:n(value);return out;}

@@ -7,6 +7,23 @@ const KEY = 'hush.news.v1';
 // newest first. date: YYYY-MM-DD
 export const NEWS = [
   {
+    v:'5.0m',date:'2026-12-17',
+    ru:{title:'Magnum Opus · Последний сигнал',items:[
+      'История или PvP. В лесхозе от двух до четырёх игроков делятся на людей и монстров. Хозяин комнаты может поменять стороны перед стартом.',
+      'Люди удерживают сеть. Монстры ломают генераторы и меняют облик. Слушатель выслеживает, Ползун бросается вперёд, Крикун замедляет воем.',
+      'Нажми I, чтобы развернуть полотно. Наведи курсор на вещь и возьми её левой кнопкой. Правая откроет карточку и выбор сектора. Удерживай I для быстрого выбора.',
+      'В атласе появились поиск и портреты в оглавлении. В гардеробе обновлены все комплекты. В гараже остался УАЗ.',
+      'Три синематика из Blender. Выехав из гаража, прислушайся к рации. Запомни ритм сигнала до самого побега. Перед игрой по-прежнему идёт наш тизер.',
+    ]},
+    en:{title:'Magnum Opus · Last Transmission',items:[
+      'Story or PvP. Two to four players split into humans and monsters in the forest. The host can rotate teams before the round.',
+      'Humans defend the grid. Monsters sabotage generators and change form. The Listener tracks, the Crawler lunges, and the Howler slows the crew.',
+      'Tap I to unroll the field kit. Hover to inspect, left click to equip, right click for details and wheel assignment. Hold I for quick access.',
+      'Find entries by name in the illustrated atlas. All sets have new tailoring. The UAZ remains in the garage.',
+      'Three films rendered in Blender. Listen to the radio as you leave the garage. Remember that rhythm until you escape. Our teaser still plays on launch.',
+    ]},
+  },
+  {
     v:'5.0l',date:'2026-12-17',
     ru:{title:'Magnum Opus · На кромке воды',items:[
       'Перед меню играет наш десятисекундный тизер. В атласе открой любой из восьми портретов на весь экран или переключись на 3D-модель.',

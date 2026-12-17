@@ -1007,7 +1007,7 @@ export class RoadDrive {
 
   _eye(seat, out) {
     const hip = this.fc.seats[seat].hip;
-    return this._local(hip[0] - 0.05, hip[1] + (this.carId === 'trueno' ? 0.62 : 0.72), hip[2], out);
+    return this._local(hip[0] - 0.05, hip[1] + 0.72, hip[2], out);
   }
 
   _arms() {

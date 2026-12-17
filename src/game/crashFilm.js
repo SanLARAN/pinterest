@@ -273,7 +273,7 @@ export class CrashFilm {
 
   _eye(seat, out = _w) {
     const hip = this.fc.seats[Math.min(seat, this.fc.seats.length - 1)].hip;
-    return this._local(hip[0] - 0.05, hip[1] + (this.carId === 'trueno' ? 0.62 : 0.72), hip[2], out);
+    return this._local(hip[0] - 0.05, hip[1] + 0.72, hip[2], out);
   }
 
   // ---------------- the frame ----------------

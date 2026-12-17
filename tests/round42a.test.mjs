@@ -1,6 +1,6 @@
 // 4.2 regressions: the rope's «E · untie» prompt, the guest's seat number (the host was dropped from a guest's
 // road film), the campfire's doubles, the rarer-than-promised camera (and its atlas page), and the garage's
-// tuning — rims, tint, stickers — riding the fit from the wardrobe to the road film's Trueno convertible.
+// tuning — rims, tint, stickers — riding the fit from the wardrobe to the road film's UAZ.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -44,7 +44,7 @@ const { Game } = await import('../src/game/game.js');
 const { CFG } = await import('../src/core/config.js');
 const { setLang, t } = await import('../src/core/i18n.js');
 const { freshAtlas, recordNight, atlasLog } = await import('../src/core/storage.js');
-const { RoadFilm, arrivalPath, TF, TRUENO_STOP } = await import('../src/game/roadFilm.js');
+const { RoadFilm, arrivalPath, TF } = await import('../src/game/roadFilm.js');
 const { CAR_AT, inYard } = await import('../src/world/yard.js');
 const { cameraCount, PHOTO } = await import('../src/game/photo.js');
 const { LOOT_KIND } = await import('../src/game/backpackData.js');
@@ -147,9 +147,9 @@ test('a guest keeps their seat: the road film seats the host at the wheel, the g
   assert.equal(g.player.slot, 1, 'player.reset keeps the slot');
   const f = new RoadFilm(g);
   assert.deepEqual(f._players().map((p) => p.slot), [0, 1], 'nobody lost to a slot clash');
-  g.remotes.get('host').fit = cleanFit({ car: 'trueno', ct: { rim: 'mesh', rt: 'gold', tint: 2 } });
+  g.remotes.get('host').fit = cleanFit({ car: 'uaz', ct: { rim: 'mesh', rt: 'gold', tint: 2 } });
   const hf = f._hostFit();
-  assert.equal(hf.car, 'trueno');
+  assert.equal(hf.car, 'uaz');
   assert.equal(hf.ct.rim, 'mesh');
   g._dropRemotes?.();
 });
@@ -262,7 +262,7 @@ test('car looks: junk in, a valid frozen look out; the default is one object', (
 test('the look rides the fit and the wardrobe: fitKey changes with it, the cloud keeps it within budget', () => {
   const q = L.quantize(disc());
   const ct = { rim: 'mesh', rt: 'gold', tint: 2, st: ['door', 'hood', 'rear', 'tail'].map((at) => ({ at, s: 1, ...q })) };
-  const f = cleanFit({ car: 'trueno', cc: ['#ffffff', '#111111'], ct });
+  const f = cleanFit({ car: 'uaz', cc: ['#ffffff', '#111111'], ct });
   assert.equal(f.ct.rim, 'mesh');
   assert.equal(f.ct.st.length, 4);
   assert.equal(cleanFit(JSON.parse(JSON.stringify(f))).ct.st[3].px, q.px, 'over the wire and back');
@@ -270,42 +270,32 @@ test('the look rides the fit and the wardrobe: fitKey changes with it, the cloud
   assert.notEqual(fitKey(f), fitKey(cleanFit({ ...f, ct: null })));
   assert.equal(cleanFit({ car: 'uaz' }).ct, L.DEFAULT_LOOK, 'an older client: the factory car');
   // the wardrobe's tunes: by car, only the ones that differ, unknown cars dropped
-  const tunes = cleanTunes({ trueno: ct, uaz: {}, zhiguli: ct, __proto__: { trueno: 1 } });
-  assert.deepEqual(Object.keys(tunes), ['trueno']);
-  assert.ok(ITEMS.car.some((it) => it.id === 'trueno'));
+  const tunes = cleanTunes({ uaz: ct, retired: {}, zhiguli: ct, __proto__: { uaz: 1 } });
+  assert.deepEqual(Object.keys(tunes), ['uaz']);
+  assert.ok(ITEMS.car.some((it) => it.id === 'uaz'));
   // the cloud: kept, and the stickers are the first thing left behind on the way up when it would not fit
-  const o = cleanOutfit({ car: 'trueno', tune: { trueno: ct } });
-  assert.equal(o.tune.trueno.st.length, 4);
+  const o = cleanOutfit({ car: 'uaz', tune: { uaz: ct } });
+  assert.equal(o.tune.uaz.st.length, 4);
   const small = { v: 1, outfit: o, atlas: {} };
   assert.equal(fitBudget(small), small, 'under budget: as it is');
   const big = { v: 1, outfit: o, atlas: { pad: 'x'.repeat(CLOUD_BUDGET) } };
   const cut = fitBudget(big);
-  assert.equal(cut.outfit.tune.trueno.st.length, 0);
-  assert.equal(cut.outfit.tune.trueno.rim, 'mesh', 'the rims stay');
-  assert.equal(big.outfit.tune.trueno.st.length, 4, 'the local copy is untouched');
+  assert.equal(cut.outfit.tune.uaz.st.length, 0);
+  assert.equal(cut.outfit.tune.uaz.rim, 'mesh', 'the rims stay');
+  assert.equal(big.outfit.tune.uaz.st.length, 4, 'the local copy is untouched');
 });
 
 // ---------------- the cars ----------------
-test('the Trueno is a convertible now: no roof, no pillars behind the windscreen, a folded top behind the seats', () => {
-  const a = CAR_MODELS.trueno.body();
-  const n = a.pos.length / 3;
-  let maxY = -Infinity, cabin = 0, top = 0;
-  for (let i = 0; i < n; i++) {
-    const x = a.pos[i * 3], y = a.pos[i * 3 + 1];
-    maxY = Math.max(maxY, y);
-    if (x > 0.5 && x < 1.15 && y > 1.0) cabin++; // where the roof and the B/C pillars were
-    if (x > 1.2 && x < 1.6 && y > 0.8 && y < 1.05) top++;
-  }
-  assert.ok(a.pos.every(Number.isFinite));
-  assert.ok(maxY < 1.26, `nothing above the windscreen's rail (${maxY.toFixed(3)})`);
-  assert.equal(cabin, 0, 'the cabin is open');
-  assert.ok(top > 20, 'the soft top, folded behind the back seat');
-  assert.ok(CAR_MODELS.uaz.body().pos.some((v, i) => i % 3 === 1 && v > 1.6), '(the УАЗ keeps its roof)');
-  assert.ok(n < 8192, `fits the buffers (${n})`);
+test('retired vehicle falls back to the UAZ without importing its tuning', () => {
+  assert.deepEqual(Object.keys(CAR_MODELS), ['uaz']);
+  assert.deepEqual(Object.keys(FILM_CARS), ['uaz']);
+  assert.equal(cleanFit({car:'trueno'}).car,'uaz');
+  assert.deepEqual(cleanTunes({trueno:{rim:'mesh'}}),{});
+  assert.equal(ITEMS.car.length,1);
 });
 
-test('rims: every style on both cars builds finite, and a body-tone rim wears the paint', () => {
-  for (const id of ['uaz', 'trueno']) {
+test('rims: every style on the UAZ builds finite, and a body-tone rim wears the paint', () => {
+  for (const id of ['uaz']) {
     for (const rim of L.RIMS) {
       for (const rt of ['stock', 'body', 'black']) {
         const w = CAR_MODELS[id].wheels(-1, { rim, rt });
@@ -323,7 +313,7 @@ test('rims: every style on both cars builds finite, and a body-tone rim wears th
 test('stickers: four places on each car, facing out, a few mm off the panel, never mirrored', () => {
   const q = L.quantize(disc());
   const look = L.cleanLook({ st: L.DECAL_SLOTS.map((at) => ({ at, s: 1, ...q })) });
-  for (const id of ['uaz', 'trueno']) {
+  for (const id of ['uaz']) {
     const M = CAR_MODELS[id];
     let quads = 0;
     for (const at of L.DECAL_SLOTS) {
@@ -372,14 +362,14 @@ test('the paint and the stickers find their anchors in all three shaders (garage
 });
 
 // ---------------- the road film's car ----------------
-test('the film car is the host’s: the Trueno on its own seats, its rims, its tint, its stickers', () => {
+test('the film car is the host’s: the UAZ on its own seats, its rims, its tint, its stickers', () => {
   const q = L.quantize(disc());
-  const fit = cleanFit({ car: 'trueno', cc: ['#f2f2ee', '#16181a'], ct: { rim: 'spoke5', rt: 'gold', tint: 3, st: [{ at: 'door', ...q }] } });
+  const fit = cleanFit({ car: 'uaz', cc: ['#f2f2ee', '#16181a'], ct: { rim: 'spoke5', rt: 'gold', tint: 3, st: [{ at: 'door', ...q }] } });
   const car = buildFilmCar(fit);
   const U = car.userData;
-  assert.equal(U.id, 'trueno');
+  assert.equal(U.id, 'uaz');
   assert.equal(U.wheels.length, 4);
-  assert.equal(U.pods.length, 2, 'the pop-ups');
+  assert.equal(U.pods.length, 0);
   assert.ok(U.steer, 'a steering wheel to turn');
   let decal = false, tint = false;
   car.traverse((o) => {
@@ -387,46 +377,15 @@ test('the film car is the host’s: the Trueno on its own seats, its rims, its t
     if (o.isMesh && o.material.isMeshBasicMaterial && o.material.opacity > 0.7) tint = true;
   });
   assert.ok(decal && tint);
-  const F = FILM_CARS.trueno;
+  const F = FILM_CARS.uaz;
   assert.equal(F.seats.length, 4);
-  assert.deepEqual(F.seats.map((s) => !!s.over), [false, false, true, true], 'the back seat gets out over the side');
-  assert.ok(F.cam < -0.3, 'the cabin is lower than the УАЗ’s: the close shots come down');
+  assert.deepEqual(F.seats.map((s) => !!s.over), [false, false, false, false]);
+  assert.equal(F.cam, 0);
   disposeFilmCar(car);
   const uaz = buildFilmCar(cleanFit({ car: 'uaz' }));
   assert.equal(uaz.userData.id, 'uaz');
   assert.equal(uaz.userData.pods.length, 0);
   disposeFilmCar(uaz);
-});
-
-test('the Trueno stops outside the back gate (the yard’s УАЗ keeps its spot); they walk in, the shots stay in the open', () => {
-  const Y = CFG.YARD, hd = Y.d / 2;
-  const tp = arrivalPath('trueno'), up = arrivalPath();
-  assert.deepEqual(up.at(-1), [Y.x + CAR_AT.x, Y.z + CAR_AT.z]);
-  assert.ok(Math.abs(tp.at(-1)[1] - (Y.z + hd + TRUENO_STOP)) < 1e-9);
-  const g = { world: forest(), escape: null };
-  const f = new RoadFilm(g);
-  f.carId = 'trueno';
-  f.fc = FILM_CARS.trueno;
-  f._plan();
-  const end = f.carAt(f.tStop + 0.5, {});
-  assert.ok(end.z > Y.z + hd + 4.5, `the nose short of the open leaves (${(end.z - Y.z - hd).toFixed(2)} m out)`);
-  assert.ok(Math.abs(end.x - Y.x) < 1.2);
-  assert.ok(f.tStop > TF + 10 && f.tStop < TF + 40);
-  for (const w of f.walkTo) assert.ok(inYard(w.x, w.z, 0), 'they walk in');
-  for (const w of f.walkVia) assert.ok(Math.abs(w.x - Y.x) < 1.6, 'through the gate');
-  for (const k of ['yard', 'out']) {
-    const sh = f.shots.find((s) => s.k === k);
-    for (const tt of [sh.t0, (sh.t0 + sh.t1) / 2, Math.min(sh.t1, f.dur) - 0.01]) {
-      const c = f.cameraAt(tt);
-      assert.ok(c.p.every(Number.isFinite) && c.l.every(Number.isFinite), k);
-      const uaz = { x: Y.x + CAR_AT.x, z: Y.z + CAR_AT.z };
-      assert.ok(Math.hypot(c.p[0] - uaz.x, c.p[2] - uaz.z) > 2.6, `${k}: not inside the yard’s УАЗ`);
-    }
-  }
-  // the in-car shots come down with the cabin
-  const ru = new RoadFilm(g);
-  const lo = f.cameraAt(10).p[1], hi = ru.cameraAt(10).p[1];
-  assert.ok(hi - lo > 0.3, `radio shot lower in the Trueno (${(hi - lo).toFixed(2)})`);
 });
 
 test('4.2 strings exist in both languages', () => {

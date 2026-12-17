@@ -66,10 +66,10 @@ try {
   log(`signalling: ${NET || 'nostr + torrent'}`);
   const ua = new URL(BASE);
   if (NET) ua.searchParams.set('net', NET);
-  // A has bought the Trueno and wears it in the garage (and the boykisser)
+  // A has painted the UAZ and wears it in the garage (and the boykisser)
   A = await player('A', ua.toString(), {
-    'hush.wallet.v1': JSON.stringify({ shards: 0, total: 86, owned: ['trueno'] }),
-    'hush.outfit.v1': JSON.stringify({ head: 'boykisser', body: 'fluffy', car: 'trueno', colors: {} }),
+    'hush.wallet.v1': JSON.stringify({ shards: 0, total: 86, owned: [] }),
+    'hush.outfit.v1': JSON.stringify({ head: 'boykisser', body: 'fluffy', car: 'uaz', colors: {} }),
   });
   const teaReady=await until(()=>A.page.evaluate(()=>{
     const g=window.__hush.garage,s=g?.studio;
@@ -229,9 +229,9 @@ try {
     return s === 'host me - -' ? s : null;
   }), 15000);
   check('the garage seats the host at the wheel and B on the chair', !!seats, seats || '');
-  const carB = await until(() => B.page.evaluate(() => (window.__hush.garage && window.__hush.garage.carId === 'trueno' ? 'trueno' : null)), 15000);
-  check("the host's Trueno stands in B's garage", carB === 'trueno', String(carB || (await B.page.evaluate(() => window.__hush.garage && window.__hush.garage.carId))));
-  facts.push(`host's car ${carB === 'trueno' ? 'synced' : 'NOT synced'}`);
+  const carB = await until(() => B.page.evaluate(() => (window.__hush.garage && window.__hush.garage.carId === 'uaz' ? 'uaz' : null)), 15000);
+  check("the host's Trueno stands in B's garage", carB === 'uaz', String(carB || (await B.page.evaluate(() => window.__hush.garage && window.__hush.garage.carId))));
+  facts.push(`host's car ${carB === 'uaz' ? 'synced' : 'NOT synced'}`);
 
   // START from the garage: the car starts on both screens, then the night
   const t0 = Date.now();

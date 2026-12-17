@@ -102,7 +102,7 @@ export class Coop {
     await this.leave();
     this.code = code;
     this.isHost = host;
-    this.rules = cleanLobbyRules(host ? { hideNames: settings.lobbyHideNames, days: settings.shiftDays, map: this.mapId } : null);
+    this.rules = cleanLobbyRules(host ? { hideNames: settings.lobbyHideNames, days: settings.shiftDays, map: this.preferHunt ? 'forest' : this.mapId, pvp: !!this.preferHunt } : null);
     this.active = true;
     this.phase = 'lobby';
     this.status = 'joining';
@@ -178,7 +178,7 @@ export class Coop {
 
   // ---------------- handshake ----------------
   _hello() {
-    return { v: PROTOCOL, name: myName(), host: this.isHost, mic: this.mic.state === 'on', fit: myFit(), cleared: forestCleared(), uid: this.uid };
+    return { v: PROTOCOL, hunt: 1, name: myName(), host: this.isHost, mic: this.mic.state === 'on', fit: myFit(), cleared: forestCleared(), uid: this.uid };
   }
 
   _onPeerJoin(pid) {
@@ -258,6 +258,7 @@ export class Coop {
     }
     r.name = cleanName(d.name);
     r.host = !!d.host;
+    r.hunt = d.hunt === 1;
     r.mic = !!d.mic;
     r.fit = cleanFit(d.fit); // what they wear (an older client sends nothing: the standard kit)
     r.cleared = d.cleared === true; // (3.0s) has won a shift on the forestry
@@ -308,7 +309,23 @@ export class Coop {
   // (3.0s) the bog is earned on the forestry. The room can go there only if someone in it has cleared the
   // forest, and everyone who has not must agree first: the pick becomes a question (`mq`) to each of them,
   // and the rule changes when the last one says yes (`ma`). One «no» and the room stays on the forest.
+  setMode(pvp, rotation = 0) {
+    if (!this.isHost || !this.active || this.phase !== 'lobby') return;
+    if (this.ask) this._endAsk();
+    this.preferHunt = pvp;
+    this.rules = cleanLobbyRules({ ...this.rules, map: 'forest', pvp, rotation });
+    this._unready();
+    this._broadcastRoster();
+    this.emit('change');
+  }
+
+  canHunt() {
+    const list = this.players();
+    return list.length >= 2 && list.every(p => p.self || p.hunt);
+  }
+
   setMap(value) {
+    if (this.rules.pvp) return false;
     if (!this.active || !this.isHost || this.phase !== 'lobby') return false;
     const map = cleanMap(value);
     if (map !== 'bog' && this.ask) this._endAsk(); // picking the forest withdraws the question
@@ -475,6 +492,10 @@ export class Coop {
   // cut: from the garage — everyone watches the car start before the night begins (a restart is instant)
   startRun({ cut = false } = {}) {
     if (!this.isHost) return null;
+    if (this.rules.pvp) {
+      if (cut === 2 || this.rules.map !== 'forest' || !this.canHunt()) return null;
+      cut = false;
+    }
     if (this.ask && cut !== 2) return null; // (3.0s) the night waits until the bog question is answered (the gates to the range do not)
     if (this.notReady().length) return null; // (3.0y) and until every guest has said they are ready
     const list = this.players();
@@ -491,6 +512,7 @@ export class Coop {
 
   _onStart(d) {
     if (!Array.isArray(d.players) || !d.players.some((p) => p.id === this.selfId)) return; // not seated this time
+    if (d.rules?.pvp && (d.rules.map !== 'forest' || d.tr || d.cut || d.players.length < 2)) return;
     this.phase = 'game';
     this.rules = cleanLobbyRules(d.rules);
     for (const p of d.players) {

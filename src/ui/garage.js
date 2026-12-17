@@ -20,6 +20,7 @@ import {
   buildRoom, buildCeiling, buildWicket, buildProps, buildBulb, buildBulb2, buildSteering, CAR_MODELS, GPAL_GLSL,
   buildItems, buildPack, buildPackFlap, buildCigarette, buildCup, buildLighter, buildFlame, buildPasser, buildGateLeaf,
 } from './garageSet.js';
+import { projectFilm } from './cinema.js';
 import { departPlan } from './departure.js';
 import { cleanLook, lookKey } from '../game/carLook.js'; // 4.2: rims, tint, stickers
 import { SURFACE_GLSL, surfaceUniforms } from '../render/surfaces.js';
@@ -821,7 +822,7 @@ export class Garage {
     this.carParts = []; // this model's meshes (swapped with the model)
     this.wheelMeshes = []; // the four wheels, each on its own, so the film can roll them
     this.wheelSpin = 0;
-    this.pods = []; // a Trueno's pop-up headlights
+    this.pods = [];
     this.podA = 0;
     this.shake = { roll: 0, vroll: 0, pitch: 0, vpitch: 0, y: 0, vy: 0 };
     // light shafts
@@ -1068,6 +1069,7 @@ export class Garage {
     this.visible = false;
     this.ambReady=false;
     if (this.audio) this.audio.garageAmb(false);
+    this.cut?.film?.close();
     if (this.cut && !this.cut.done) this.cut = null;
     if (this.depart) this._endDepart();
     this._stopEngine(0.4);
@@ -1143,7 +1145,7 @@ export class Garage {
       if (i >= 0) this.carParts.splice(i, 1);
     };
     for (const m of this.wheelMeshes || []) drop(m);
-    // (a sticker on the Trueno's door takes the tofu shop's place: the body is built again without its letters)
+
     if (M.bodyKey && this.bodyMesh && M.bodyKey(L) !== this.bodyKey) {
       drop(this.bodyMesh);
       this.bodyMesh = this._mesh(M.body(L), this.matSet, this.carMesh);
@@ -1188,12 +1190,13 @@ export class Garage {
   startCar(onDone) {
     if (this.cut) return false;
     const dur = this._beginBoarding();
-    this.cut = { t: -dur, boardDur: dur, onDone, keyed: false, caught: false, honk: 0, fired: false, done: false };
+    this.cut = { film: projectFilm('depot', this.audio, {silent:true}), t: -dur, boardDur: dur, onDone, keyed: false, caught: false, honk: 0, fired: false, done: false };
     return true;
   }
 
   abortStart() {
     if (!this.cut) return;
+    this.cut.film?.close();
     this.cut = null;
     this._stopEngine(0.8);
     this.fade = Math.max(this.fade, 0.3);
@@ -1212,7 +1215,7 @@ export class Garage {
     this._stopEngine(0.2);
     // (3.0u) everyone gets in first — the latch, the gates, the key and the wheels all wait for the last one
     const dur = this._beginBoarding();
-    this.depart = { t: -dur, boardDur: dur, onDone, fired: false, clanked: false, keyed: false, gate: 0, drive: 0, walk: 0 };
+    this.depart = { film: projectFilm('depot', this.audio, {silent:true}), t: -dur, boardDur: dur, onDone, fired: false, clanked: false, keyed: false, gate: 0, drive: 0, walk: 0 };
     this.depart.plan = departPlan();
     this.wheelSpin = 0;
     for (const w of this.wheelMeshes) w.rotation.z = 0;
@@ -1225,6 +1228,7 @@ export class Garage {
   // the gates are shut and the room is whole again (the film ended, or was cancelled)
   _endDepart() {
     if (!this.depart) return;
+    this.depart.film?.close();
     this.depart = null;
     // the leaves swing shut and the wicket hangs on the near one again
     if (this.gateLeaves) for (const m of this.gateLeaves) m.rotation.y = 0;
@@ -1284,6 +1288,7 @@ export class Garage {
     c.t += dt;
     const t = c.t;
     const A = this.audio;
+    c.film?.sync(t);
     // the latch: a heavy slide, then the leaves
     if (!c.clanked && t >= 0.9) {
       c.clanked = true;
@@ -1336,7 +1341,7 @@ export class Garage {
     const plan = boardingPlan(this.figs.map((f) => !!(f && !f.leaving)));
     for (const s of plan.slots) {
       const f = this.figs[s];
-      f.board = { slot: s, attached: false, seated: false, packed: false, flicked: false, P: { from: [0, 0], fromYaw: 0, seat: s === 0 ? this.model.driver.pos : this.model.seats?.[s] || null, D: this.model.driver } }; // (4.2: the Trueno's own seats)
+      f.board = { slot: s, attached: false, seated: false, packed: false, flicked: false, P: { from: [0, 0], fromYaw: 0, seat: s === 0 ? this.model.driver.pos : this.model.seats?.[s] || null, D: this.model.driver } };
     }
     this.boarding = plan;
     return plan.dur;
@@ -1474,6 +1479,7 @@ export class Garage {
     c.t += dt;
     const t = c.t;
     const A = this.audio;
+    if (t >= 0) c.film?.sync(t * 1.83, 1.83);
     if (!c.keyed && t >= 0.35) {
       c.keyed = true;
       if (A) this.engine = A.carStart();
@@ -1506,6 +1512,7 @@ export class Garage {
     if (!c.fired && t >= 3.65) {
       c.fired = true;
       c.done = true;
+      c.film?.close();
       const fn = c.onDone;
       c.onDone = null;
       if (fn) fn();
@@ -1689,7 +1696,7 @@ export class Garage {
     this.carBody.rotation.z = s.pitch * 0.03;
     this.carRoot.updateMatrixWorld(true);
     // lamps in the world
-    // a Trueno's lamps flip up when the engine catches (and fold away when it stops)
+
     if (this.pods.length) {
       const want = this.idle > 0 || (this.cut && this.cut.caught) ? this.CP.pod.open : 0;
       this.podA = damp(this.podA, want, want > this.podA ? 7 : 4, dt);
@@ -2432,6 +2439,13 @@ export class Garage {
       const k = this.camShake * this.camShake * 0.035;
       look.x += (Math.random() - 0.5) * k;
       look.y += (Math.random() - 0.5) * k;
+    }
+    if(this.cut){
+      const slide=seg(this.cut.t,0,2.9);
+      cam.position.addScaledVector(right,-1.7+2.55*slide);
+      cam.position.y-=.9*(1-slide);
+      cam.position.lerp(look,.18+.14*slide);
+      look.y-=.33*(1-slide);
     }
     cam.lookAt(look);
     cam.updateMatrixWorld(true);

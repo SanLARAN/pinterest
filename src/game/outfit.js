@@ -22,38 +22,37 @@ export const THEMES = ['base', 'taiga', 'zone', 'halloween', 'anime', 'furry', '
 // c: default colours [main, accent]. glow: the accent is a light (carving, lenses) rather than a fabric
 export const ITEMS = {
   head: [
-    { id: 'hood', theme: 'base', c: ['#b5462a', '#e9e1d2'] },
-    { id: 'ushanka', theme: 'taiga', c: ['#6b4a33', '#d4a63a'] },
-    { id: 'gasmask', theme: 'zone', c: ['#4e6b3c', '#9cff6a'], glow: true },
-    { id: 'pumpkin', theme: 'halloween', c: ['#e8731c', '#ffc94a'], glow: true },
-    { id: 'animehair', theme: 'anime', c: ['#e86aa0', '#e9e1d2'] },
-    { id: 'boykisser', theme: 'furry', c: ['#e9e1d2', '#e86aa0'] },
-    { id: 'keanuhair', theme: 'keanu', c: ['#241a12', '#3a2a1a'] }, // 2.1o
-    { id: 'pigeonhead', theme: 'pigeon', c: ['#8f97a0', '#7a6fae'] }, // 2.1t
-    { id: 'strayhead', theme: 'stray', c: ['#e9e6df', '#e8a0b4'], unlock: 'stray' }, // 2.1v (ten meetings)
-    { id: 'screen', theme: 'signal', c: ['#232527', '#9cffb0'], glow: true },
-    { id: 'leshyhead', theme: 'leshy', c: ['#4e6b3c', '#9cff6a'], glow: true, shop: 'leshy' },
-    { id: 'plaguemask', theme: 'plague', c: ['#e9e1d2', '#232527'], shop: 'plague' },
-    { id: 'helmet', theme: 'cosmos', c: ['#e9e1d2', '#ffc94a'], glow: true, shop: 'cosmos' },
+    { id: 'hood', theme: 'base', c: ['#484e4c', '#b49262'] },
+    { id: 'ushanka', theme: 'taiga', c: ['#45372f', '#b58042'] },
+    { id: 'gasmask', theme: 'zone', c: ['#233335', '#e4b56d'], glow: true },
+    { id: 'pumpkin', theme: 'halloween', c: ['#a3451b', '#ffe0a2'], glow: true },
+    { id: 'animehair', theme: 'anime', c: ['#803e4c', '#b5a392'] },
+    { id: 'boykisser', theme: 'furry', c: ['#b6b1a3', '#873b3e'] },
+    { id: 'keanuhair', theme: 'keanu', c: ['#1c1b19', '#4b3830'] }, // 2.1o
+    { id: 'pigeonhead', theme: 'pigeon', c: ['#5d6e76', '#3d645f'] }, // 2.1t
+    { id: 'strayhead', theme: 'stray', c: ['#cfc3ab', '#88453b'], unlock: 'stray' }, // 2.1v (ten meetings)
+    { id: 'screen', theme: 'signal', c: ['#343a3b', '#d09546'], glow: true },
+    { id: 'leshyhead', theme: 'leshy', c: ['#464835', '#ffb34e'], glow: true, shop: 'leshy' },
+    { id: 'plaguemask', theme: 'plague', c: ['#bbaa8e', '#262121'], shop: 'plague' },
+    { id: 'helmet', theme: 'cosmos', c: ['#929c9c', '#85d3e2'], glow: true, shop: 'cosmos' },
   ],
   body: [
-    { id: 'jacket', theme: 'base', c: ['#b5462a', '#4a5560'] },
-    { id: 'tulup', theme: 'taiga', c: ['#8a6a48', '#e9e1d2'] },
-    { id: 'hazmat', theme: 'zone', c: ['#d4a63a', '#232527'] },
-    { id: 'scarecrow', theme: 'halloween', c: ['#a3170f', '#d4a63a'] },
-    { id: 'seifuku', theme: 'anime', c: ['#e9e1d2', '#2f4f8f'] },
-    { id: 'fluffy', theme: 'furry', c: ['#e9e1d2', '#e86aa0'] },
-    { id: 'keanusuit', theme: 'keanu', c: ['#232527', '#e9e1d2'] }, // 2.1o
-    { id: 'doctorcoat', theme: 'pigeon', c: ['#e9e1d2', '#4a5560'] }, // 2.1t
-    { id: 'bigtee', theme: 'stray', c: ['#d9d5c8', '#8a8a86'], unlock: 'stray' }, // 2.1v (ten meetings)
-    { id: 'ghillie', theme: 'leshy', c: ['#4e6b3c', '#6b4a33'], shop: 'leshy' },
-    { id: 'plaguecoat', theme: 'plague', c: ['#232527', '#6b4a33'], shop: 'plague' },
-    { id: 'spacesuit', theme: 'cosmos', c: ['#e9e1d2', '#2f4f8f'], shop: 'cosmos' },
+    { id: 'jacket', theme: 'base', c: ['#4a5351', '#9d653a'] },
+    { id: 'tulup', theme: 'taiga', c: ['#634534', '#b49b76'] },
+    { id: 'hazmat', theme: 'zone', c: ['#b37c33', '#263139'] },
+    { id: 'scarecrow', theme: 'halloween', c: ['#5d251e', '#a2865e'] },
+    { id: 'seifuku', theme: 'anime', c: ['#a09e91', '#233645'] },
+    { id: 'fluffy', theme: 'furry', c: ['#b1a997', '#7f3037'] },
+    { id: 'keanusuit', theme: 'keanu', c: ['#1c2026', '#9b9891'] }, // 2.1o
+    { id: 'doctorcoat', theme: 'pigeon', c: ['#999c8a', '#3e5149'] }, // 2.1t
+    { id: 'bigtee', theme: 'stray', c: ['#666955', '#937e65'], unlock: 'stray' }, // 2.1v (ten meetings)
+    { id: 'ghillie', theme: 'leshy', c: ['#424837', '#72604c'], shop: 'leshy' },
+    { id: 'plaguecoat', theme: 'plague', c: ['#292427', '#6a4836'], shop: 'plague' },
+    { id: 'spacesuit', theme: 'cosmos', c: ['#9f9e92', '#334858'], shop: 'cosmos' },
   ],
   // the car in the co-op garage (the host's is the one in the lobby)
   car: [
     { id: 'uaz', theme: 'base', c: ['#4e6b3c', '#8a6a48'] },
-    { id: 'trueno', theme: 'tuning', c: ['#e9e1d2', '#232527'], shop: 'trueno' },
   ],
 };
 
@@ -62,7 +61,6 @@ export const SHOP = [
   { id: 'leshy', price: 40, items: ['leshyhead', 'ghillie'] },
   { id: 'plague', price: 60, items: ['plaguemask', 'plaguecoat'] },
   { id: 'cosmos', price: 80, items: ['helmet', 'spacesuit'] },
-  { id: 'trueno', price: 86, items: ['trueno'] },
 ];
 export function product(id) {
   return SHOP.find((p) => p.id === id) || null;
@@ -276,7 +274,6 @@ const TEXT = {
         leshy: { name: 'Леший', desc: 'Голова из мха с рогами-ветками и светящимися глазами, шкура из лохмотьев мха и коры. Лучшая маскировка в этом лесу — стать его частью.' },
         plague: { name: 'Чумной доктор', desc: 'Маска с клювом и круглыми стёклами, широкополая шляпа, вощёный плащ до пят. Врач из другого века пришёл лечить этот лес.' },
         cosmos: { name: 'Космонавт', desc: 'Гермошлем с золотым светофильтром (светится в темноте) и белый скафандр с ранцем. Вместо Байконура — тайга.' },
-        trueno: { name: 'Toyota Sprinter Trueno', desc: 'AE86 «панда» с фарами-раскладушками, кабриолет — встаёт в гараже лобби вместо УАЗа, когда комнату создаёшь ты. При заводке фары поднимаются.' },
       },
     },
     swatch: {
@@ -303,7 +300,6 @@ const TEXT = {
       plaguecoat: { name: 'Чумной плащ', parts: ['Плащ', 'Ремни'], desc: 'Вощёный плащ до пят, пелерина, перчатки и сапоги. Ни одной открытой полоски кожи — кто знает, что здесь заразно.' },
       spacesuit: { name: 'Скафандр', parts: ['Скафандр', 'Отделка'], desc: 'Белый скафандр с пультом на груди, шлангами и ранцем жизнеобеспечения. Сел не в том лесу.' },
       uaz: { name: 'УАЗ-469', parts: ['Кузов', 'Тент'], desc: 'Тот самый, без тента: заводится с третьего раза, гремит на каждой кочке, вывезет откуда угодно.' },
-      trueno: { name: 'Sprinter Trueno', parts: ['Верх', 'Низ'], desc: 'AE86-кабриолет: «панда», фары-раскладушки, мягкий верх сложен за задним сиденьем, ручка КПП как влитая. Шильдик на двери — семейная лавка тофу. Стоит в гараже, если хозяин комнаты в гараже — ты.' },
       seifuku: { name: 'Матроска', parts: ['Блузка', 'Юбка и воротник'], desc: 'Сэйлор-фуку: матросский воротник в полоску, бант, плиссированная юбка, гольфы и лоферы. Ближайшая школа — в трёхстах километрах. Чья это форма, лес не говорит.' },
       keanuhair: { name: 'Киану', parts: ['Волосы', 'Борода'], desc: 'Тёмные волосы до плеч с пробором по центру и короткая борода человека, который не спал со вторника. Он уже всё видел и всё равно пошёл в лес.' },
       keanusuit: { name: 'Чёрный костюм', parts: ['Костюм', 'Рубашка'], desc: 'Чёрная двойка, белая рубашка, галстук ослаблен две ночи назад. Этот костюм видал леса и похуже.' },
@@ -344,7 +340,6 @@ const TEXT = {
         leshy: { name: 'Leshy', desc: 'A moss head with branch antlers and glowing eyes, a hide of moss rags and bark. The best disguise in this forest is to become part of it.' },
         plague: { name: 'Plague doctor', desc: 'A beaked mask with round lenses, a wide-brimmed hat, a waxed coat to the heels. A doctor from another century came to treat this forest.' },
         cosmos: { name: 'Cosmonaut', desc: 'A helmet with a gold sun visor (it glows in the dark) and a white spacesuit with a pack. Instead of Baikonur — the taiga.' },
-        trueno: { name: 'Toyota Sprinter Trueno', desc: 'An AE86 "panda" convertible with pop-up headlights — it takes the UAZ\'s place in the lobby garage when you make the room. The lights flip up when it starts.' },
       },
     },
     swatch: {
@@ -371,7 +366,6 @@ const TEXT = {
       plaguecoat: { name: 'Plague coat', parts: ['Coat', 'Straps'], desc: 'A waxed coat to the heels, a cape, gloves and boots. Not one strip of skin showing — who knows what is catching around here.' },
       spacesuit: { name: 'Spacesuit', parts: ['Suit', 'Trim'], desc: 'A white suit with a chest console, hoses and a life-support pack. Landed in the wrong forest.' },
       uaz: { name: 'UAZ-469', parts: ['Body', 'Canvas'], desc: 'The very one, top off: starts on the third try, rattles over every bump, gets you out of anywhere.' },
-      trueno: { name: 'Sprinter Trueno', parts: ['Top', 'Bottom'], desc: 'AE86 convertible: "panda" paint, pop-up headlights, the soft top folded behind the back seat, a gear stick like it grew there. The door says family tofu shop. It stands in the garage when the room is yours.' },
       seifuku: { name: 'Sailor fuku', parts: ['Blouse', 'Skirt & collar'], desc: "A sailor collar with stripes, a ribbon, a pleated skirt, knee socks and loafers. The nearest school is three hundred kilometres away. Whose uniform this was, the forest won't say." },
       keanuhair: { name: 'Keanu', parts: ['Hair', 'Beard'], desc: 'Shoulder-length dark hair with a centre parting and the short beard of a man awake since Tuesday. He has seen all of it before and went into the forest anyway.' },
       keanusuit: { name: 'Black suit', parts: ['Suit', 'Shirt'], desc: 'A black two-piece, a white shirt, the tie loosened two nights ago. This suit has seen worse forests.' },

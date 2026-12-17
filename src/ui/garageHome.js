@@ -19,6 +19,7 @@ export class GarageHome {
     window.addEventListener('pagehide',()=>this.leave());
   }
   hitSurvivor(x,y) {
+    if(document.querySelector('#menu .dossier'))return false;
     const g=this.ensureGarage(),rig=g?.studio?.resident.rig;if(!rig?.root.visible)return false;
     rig.root.updateMatrixWorld(true);this.ray.setFromCamera(new THREE.Vector2(x/g.w*2-1,1-y/g.h*2),g.camera);
     return this.ray.intersectObject(rig.root,true).length>0;
@@ -57,7 +58,8 @@ export class GarageHome {
     setTimeout(()=>{if(!opened&&this.active&&!this.atlas.shown){g.studio.cancelBook();this.atlas.open();}},1400);
   }
   atlasClosed() {
-    this.ensureGarage()?.studio?.cancelBook();this.returnBookFocus=true;
+    this.ensureGarage()?.studio?.cancelBook();
+    document.getElementById('openAtlas')?.focus({preventScroll:true});
   }
   leave() {this.active=false;this.book.hidden=true;this.ensureGarage()?.studio?.cancelBook();}
 }

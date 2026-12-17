@@ -465,7 +465,7 @@ export class ConvoyFilm {
     this._roll = lerp(this._roll || 0, -steer * 0.05 * Math.max(fast, 0.5), 0.12);
     this._dip = lerp(this._dip || 0, clamp(-a * 0.008, -0.035, 0.04), 0.12);
     U.pivot.rotation.set(this._roll + 0.004 * Math.sin(tt * 9.3) * fast, 0, this._dip);
-    for (const p of U.pods || []) p.rotation.z = -U.M.P.pod.open; // (a Trueno: lamps up, it is night)
+    for (const p of U.pods || []) p.rotation.z = -U.M.P.pod.open;
     const braking = a < -0.6 || (c.v < 0.2 && tt > this.T.arrive && tt < this.T.go);
     for (const h of this.carHalos) {
       h.sp.material.opacity = h.type === 'head' ? 1.3 : braking ? 1.6 : 0.75;

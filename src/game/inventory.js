@@ -7,6 +7,7 @@ import { MeshBuilder, KIND } from '../world/builder.js';
 import { geometryOf } from './uaz.js';
 import { buildFlareGun } from './objectives.js';
 import { BAG_SIZE, BAG_KINDS, BAG_LIMIT, BAG_TABS, LOOT_KIND, fitsPocket, cleanPockets, cleanParcel, iconSvg } from './backpackData.js';
+import { FieldCloth } from '../ui/fieldCloth.js';
 import { myFit } from './outfit.js';
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -54,7 +55,7 @@ export class Backpack {
         </header>
         <nav class="bp-tabs" role="tablist"></nav>
         <div class="bp-main">
-          <div class="bp-gridwrap"><div class="bp-grid" role="listbox"></div><p class="bp-tip"></p></div>
+          <div class="bp-gridwrap"><div class="bp-grid" role="listbox"></div><section class="kit-bind"><h3></h3><div></div><p></p></section><p class="bp-tip"></p></div>
           <aside class="bp-side">
             <div class="bp-cap"><span class="bp-cap-k"></span><b class="bp-cap-v"></b></div>
             <figure class="bp-fig" aria-hidden="true">
@@ -98,6 +99,7 @@ export class Backpack {
         <footer class="bp-foot">
           <span class="bp-hint"></span>
           <span class="bp-keys"></span>
+          <button type="button" class="kit-unroll"></button>
           <button type="button" class="bp-close"></button>
         </footer>
         <div class="bp-drop" hidden><b></b><span></span></div>
@@ -134,6 +136,11 @@ export class Backpack {
     this.dropBtn = this.el.querySelector('[data-bp="drop"]');
     this.dropZone = this.el.querySelector('.bp-drop');
     this.tabsEl.innerHTML = BAG_TABS.map((x) => `<button type="button" role="tab" data-tab="${x.id}"></button>`).join('');
+    this.bindRow=this.el.querySelector('.kit-bind div');
+    this.bindRow.addEventListener('click',e=>{
+      const b=e.target.closest('[data-pocket]');
+      if(b)this.assignPocket(+b.dataset.pocket);
+    });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
     this.tabsEl.addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
@@ -172,13 +179,23 @@ export class Backpack {
     this.el.addEventListener('keydown', (e) => {
       if (!this.opened) return;
       if (e.code === 'Escape') { e.stopPropagation(); this.close(); return; }
+      if(/^Digit[1-4]$/.test(e.code)){
+        e.preventDefault();e.stopPropagation();
+        this.assignPocket(Number(e.code.slice(-1))-1);
+        return;
+      }
+      if(e.target.closest('button:not(.bp-slot)')&&['Space','Enter'].includes(e.code))return;
       const list = [...this.grid.querySelectorAll('.bp-slot[data-kind]:not([disabled])')];
       const at = list.indexOf(document.activeElement);
-      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 5, ArrowUp: -5 }[e.code];
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.code];
       if (step) {
         e.preventDefault(); e.stopPropagation();
         const next = at < 0 ? 0 : (at + step + list.length) % list.length;
-        list[next]?.focus({ preventScroll: true });
+        if(list[next]){
+          this.sel=list[next].dataset.kind;
+          this.render();
+          this.grid.querySelectorAll('.bp-slot.owned')[next]?.focus({ preventScroll: true });
+        }
         return;
       }
       if (e.code === 'Enter' || e.code === 'Space') {
@@ -199,6 +216,7 @@ export class Backpack {
         buttons[(i + d + buttons.length) % buttons.length]?.focus();
       }
     });
+    this.cloth=new FieldCloth(this);
     this.reset();
   }
 
@@ -262,6 +280,15 @@ export class Backpack {
     const slots=cleanPockets(a);
     if(slots && this.g.remotes.has(pid)) this.remoteSlots.set(pid,slots);
   }
+  assignPocket(i) {
+    const source=this.slots.indexOf(this.sel);
+    if(!this.opened||!this.sel||source<0||source===i||i<0||i>=BAG_SIZE||!Number.isInteger(i))return;
+    [this.slots[source],this.slots[i]]=[this.slots[i],this.slots[source]];
+    this.reconcile();
+    this.render();
+    if(!this.cloth?.active)this.bindRow.children[i]?.focus({preventScroll:true});
+    this.g.audio.uiClick?.();
+  }
   reconcile() {
     for(let i=0;i<BAG_SIZE;i++) if(this.slots[i] && !this.owns(this.slots[i])) this.slots[i]=null;
     for(const k of BAG_KINDS) if(this.owns(k) && !this.slots.includes(k)) {
@@ -283,19 +310,21 @@ export class Backpack {
     const g=this.g;
     if(!g.player.alive || !['play','morning','dawn','training'].includes(g.state) || g.inputMuted) return false;
     if(g.player.carrying || g.escape.held || g.escape.mySeat>=0 || g.cabinets.busy || g.expedition.onTower) { g.handsFull(); return false; }
-    this.opened=true; this.uiReady=false; this.shadePressed=false; this.el.hidden=false; this.el.classList.remove('ready');
+    this.opened=true; this.tab='all'; this.uiReady=false; this.shadePressed=false; this.el.hidden=false; this.el.classList.remove('ready');
     this.reconcile(); this.sel=this.equipped||null; this.renderKey=''; this.render();
     g.input.uiMode=true; g.input.reset(); g.charge.active=false; g.pingQueue=null;
     g.tools.cancelRecord();g.partMap?.fold(true);
     if(g.torch.on) g.torch.toggle();
     g.objectives.closeNote(); g.hud.setHint(null); g.hud.setUse(null);
     document.body.classList.add('bag-open');
+    this.cloth?.show();
     g.input.exitLock();
     if(g.audio.ready) g.audio.paper();
     return true;
   }
   close(lock=true) {
     const had=this.opened;
+    this.cloth?.hide();
     this.portraitDrag=null;
     this.opened=false; this.uiReady=false; this.el.classList.remove('ready');
     document.body.classList.remove('bag-open','bag-3d','bag-dragging');
@@ -531,9 +560,9 @@ export class Backpack {
     }
     this.wasAlive=alive;
     if(this.opened && (!alive || g.inputMuted || !['play','morning','dawn','training'].includes(g.state))) this.close(false);
-    this.progress=Math.max(0,Math.min(1,this.progress+(this.opened?1:-1)*dt/(this.opened?.7:.32)));
+    this.progress=Math.max(0,Math.min(1,this.progress+(this.opened?1:-1)*dt/(this.opened?.38:.29)));
     this.equipT=Math.max(0,this.equipT-dt);
-    if(this.opened && this.progress>.94 && !this.uiReady && !g.input.locked && !document.pointerLockElement) { this.uiReady=true; this.el.classList.add('ready'); this.grid.querySelector('.bp-slot.owned')?.focus({preventScroll:true}); }
+    if(this.opened && this.progress>.94 && !this.uiReady && !g.input.locked && !document.pointerLockElement) { this.uiReady=true; this.el.classList.add('ready'); (this.cloth?.active?this.cloth.ui:this.grid.querySelector('.bp-slot.owned'))?.focus({preventScroll:true}); }
     if(this.claimPending && (this.claimPending.left-=dt)<=0) this.claimPending=null;
     if(g.player.carrying || g.escape.held) { if(g.torch.on) g.torch.toggle(); }
     if(g.online && !g.auth) for(const [nonce,req] of this.pending) { req.retry-=dt; if(req.retry<=0) { req.retry=2; g.coop.toHost('ibd',[nonce,req.parcel,req.death?1:0]); } }
@@ -569,7 +598,7 @@ export class Backpack {
     }
   }
   render() {
-    this.portrait(); // independent of the item-count cache (also retries a renderer not ready at open)
+    if(!this.cloth?.active)this.portrait(); // independent of the item-count cache (also retries a renderer not ready at open)
     const g=this.g;
     const lang=getLang();
     const key=[t('bagTitle'),lang,this.tab,this.sel,this.equipped,this.slots.join(','),...BAG_KINDS.map(k=>this.count(k)),(g.torch.charge || 0).toFixed(2),g.camItem?.shots,g.tools.tapeHeld?.charges,this.pending.size,!!g.glows.held,!!g.player.hasFlare].join('|');
@@ -578,7 +607,7 @@ export class Backpack {
     const tab=BAG_TABS.find(x=>x.id===this.tab)||BAG_TABS[0];
     const kinds=tab.kinds;
     const owns=(k)=>this.count(k)>0||this.owns(k);
-    if(!this.sel||!kinds.includes(this.sel)) this.sel=kinds.find(owns)||null;
+    if(!this.sel||!kinds.includes(this.sel)||!owns(this.sel)) this.sel=kinds.find(owns)||null;
     const k=this.sel, has=k?owns(k):false;
     this.el.setAttribute('aria-label',t('bagTitle'));
     this.el.querySelector('.bp-title').textContent=t('bagTitle');
@@ -609,7 +638,12 @@ export class Backpack {
         ${on?`<i class="bp-mark">${esc(t('bagInHands'))}</i>`:''}
       </button>`;
     });
-    while(tiles.length%5||tiles.length<10) tiles.push('<span class="bp-slot empty filler" aria-hidden="true"></span>');
+    if(!tiles.length)tiles.push('<p class="kit-empty">'+esc(t('bagEmpty'))+'</p>');
+    this.el.querySelector('.kit-bind h3').textContent=t('kitRack');
+    this.el.querySelector('.kit-bind p').textContent=t('kitBind');
+    this.bindRow.innerHTML=this.slots.map((kind,i)=>`<button type="button" data-pocket="${i}" aria-label="${esc(t('kitSwap'))} · ${i+1} · ${esc(bagName(kind))}" aria-pressed="${!!kind&&kind===k}">
+      <small>${i+1} · ${'↑→↓←'[i]}</small>${kind?iconSvg(kind):'—'}
+    </button>`).join('');
     this.grid.innerHTML=tiles.join('');
     // the right-hand page: what it is, and what it costs you to carry
     const nm=k?(k==='flare'&&!g.player.hasFlare?t('bagCartridges'):bagName(k)):t('bagEmpty');

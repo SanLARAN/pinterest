@@ -36,6 +36,7 @@ import { Dread } from './dread.js';
 import { Campfire } from './campfire.js';
 import { IntroCutscene } from './intro.js';
 import { CAP } from '../world/world.js';
+import { HuntSession } from './huntSession.js';
 import { shared } from '../render/sonar.js';
 import { Pulses } from '../render/pulses.js';
 import { WaveField, waterKick } from './waves.js'; // (3.0n) the water answers whoever touches it
@@ -208,6 +209,10 @@ export class Game {
       this.audio.voiceSpatial(p.id, true);
     }
     this.teamSize = players.length;
+    if (coop.rules?.pvp && this.map === 'forest' && !this.training) {
+      this.startNight();
+      this.hunt = new HuntSession(this, players);
+    }
   }
 
   // teammates gone from this machine (their bodies too)
@@ -227,6 +232,8 @@ export class Game {
 
   // leaving a co-op night (game over / back to the menu): voices go back to the lobby
   teardownOnline() {
+    this.hunt?.dispose();
+    this.hunt = null;
     for (const id of this.audio.voices.keys()) {
       this.audio.voiceSpatial(id, false);
       this.audio.voiceSet(id, 0, 0, 0, 1);
@@ -1802,7 +1809,14 @@ export class Game {
   // the end of a co-op night that nobody survived (or the host vanished)
   endOnline(won, extra = {}) {
     if (this.state === 'over' || this.state === 'idle') return;
-    if (this.role === 'host' && !won) this.sync.ev('en');
+    // A lost host can end a room before either movie reaches its last frame.
+    if (this.state === 'intro') this.opening.cancel();
+    if (this.state === 'escape') {
+      this.escape.endCut();
+      document.body.classList.remove('cutscene');
+    }
+    if (this.hunt) extra.hunt = this.hunt.state;
+    else if (this.role === 'host' && !won) this.sync.ev('en');
     if (this.jsGhost) this.ghosts.release(this.jsGhost);
     this.jsGhost = null;
     this.state = 'over';
@@ -2247,6 +2261,7 @@ export class Game {
   }
 
   update(dt, raw) {
+    if (this.hunt) return this.hunt.frame(dt, raw);
     const fx = this.fx;
     const input = this.input;
     this.fire.update(dt); // burns through every state, so the camp never forgets it was there
@@ -2885,7 +2900,7 @@ export class Game {
     this.world.undergrowth?.update(camera);
     // on a bike your hands are on the bars: the first-person arms would be drawn across the cockpit
     const riding = this.motos?.rider >= 0;
-    const hands = !cutCam && !sp && !riding && !this.expedition.onTower && this.player.alive && (this.state === 'play' || this.state === 'dawn' || this.state === 'training');
+    const hands = !this.hunt?.beast && !cutCam && !sp && !riding && !this.expedition.onTower && this.player.alive && (this.state === 'play' || this.state === 'dawn' || this.state === 'training');
     const gear = hands && !this.partMap.active && !this.cabinets.busy && !this.inventory.active && this.inventory.equipT <= 0 && this.fieldView.watch < 0.1 && this.fieldView.work < .05 && !this.escape.held && !this.player.carrying;
     const active = this.inventory.equipped;
     const hc = cutCam || sp ? camera : this._handCam(camera, realT); // (4.0) the hands on arms, not on the lens
@@ -2895,13 +2910,14 @@ export class Game {
     this.torch.placeView(hc, gear && active === 'torch');
     this.tools.placeView(hc, gear && (active === 'tape' || active === 'crowbar'));
     this.partMap.place(camera,hands&&!this.cabinets.busy&&!this.inventory.active);
-    this.fieldView.place(hc, !cutCam && !sp && this.player.alive && !riding && !this.cabinets.busy && !this.expedition.onTower && ['play','morning','dawn','training'].includes(this.state));
+    this.fieldView.place(hc, !this.hunt?.beast && !cutCam && !sp && this.player.alive && !riding && !this.cabinets.busy && !this.expedition.onTower && ['play','morning','dawn','training'].includes(this.state));
     this.bag3d.place(camera);
+    if(this.hunt?.hands)this.hunt.hands.place(camera,this.hunt.self,this.time,this.hunt.walk);
     this.fire.placeCamera(camera);
     this.motos.placeCockpit(camera, riding); // the rider's own bars (the arms above are off while riding)
     // your own body, under your eyes
     const st = this.state;
-    this.selfBody.place(!cutCam && !sp && this.player.alive && !this.angler.heldLocal() && !this.cabinets.busy && !this.expedition.onTower && (st === 'play' || st === 'dawn' || st === 'morning' || st === 'dusk' || st === 'training'), viewDt);
+    this.selfBody.place(!this.hunt?.beast && !cutCam && !sp && this.player.alive && !this.angler.heldLocal() && !this.cabinets.busy && !this.expedition.onTower && (st === 'play' || st === 'dawn' || st === 'morning' || st === 'dusk' || st === 'training'), viewDt);
 
     const u = this.post.u;
     u.uAberr.value = 0.12 + fx.glitch * 0.9 + fx.danger * 0.25 + sh * 0.5 + fx.psych * 1.7;
@@ -2953,6 +2969,7 @@ export class Game {
   }
 
   hudUpdate(dt) {
+    if (this.hunt) return this.hunt.hud();
     const p = this.player;
     this.hud.update(this, dt, this.input.peekHeld);
     this.beyond.update(this, dt);

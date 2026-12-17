@@ -1,7 +1,7 @@
 // The atlas: a field journal found in the backpack at the camp. Creatures, objectives and places, each
 // with a live 3D plate (the game's own models), what the previous owner learned the hard way, and the
 // pages you add yourself (what you've met, what killed you, what you've started).
-import { getLang } from '../core/i18n.js';
+import { getLang, t } from '../core/i18n.js';
 import { atlasLog, saveAtlas } from '../core/storage.js';
 import { BOOKS, CHAPTERS, ENTRIES, atlasText, bookOf, pageList } from './atlasData.js';
 import { Specimen } from './atlas3d.js';
@@ -504,6 +504,7 @@ export class Atlas {
     const book = this._bookOfPage();
     const other = BOOKS.find((b) => b.id !== book.id);
     h += `<div class="toc-book">${esc(T.books[book.id])}</div>`;
+    h+=`<input class="entry-filter" type="search" autocomplete="off" placeholder="${esc(t('huntFilter'))}" aria-label="${esc(t('huntFilter'))}"><p class="no-entry" hidden>${esc(t('huntEmpty'))}</p>`;
     for (const c of book.chapters) {
       h += `<div class="toc-ch" data-ch="${c.id}"><h3>${c.num} · ${esc(T.chapters[c.id])}</h3><ol>`;
       for (const id of c.entries) {
@@ -511,7 +512,7 @@ export class Atlas {
         const E = ENTRIES[id];
         const unseen = E.kind === 'beast' && !(a.seen[id] | 0);
         const fresh = !a.read[id];
-        h += `<li><button data-go="${id}" class="${unseen ? 'unseen' : ''}"><span class="tn">${esc(T.entries[id].name)}</span>${fresh ? `<i class="nw" title="${esc(T.ui.fresh)}"></i>` : ''}<i class="lead"></i><b>${2 * k + 1}</b></button></li>`;
+        h += `<li><button data-go="${id}" class="${unseen ? 'unseen' : ''}">${c.id==='beasts'&&book.id==='forest'?`<img loading="lazy" alt="" src="atlas/${id}.webp">`:''}<span class="tn">${esc(T.entries[id].name)}</span>${fresh ? `<i class="nw" title="${esc(T.ui.fresh)}"></i>` : ''}<i class="lead"></i><b>${2 * k + 1}</b></button></li>`;
       }
       h += '</ol></div>';
     }
@@ -807,6 +808,22 @@ export class Atlas {
 
   // ---------------- input ----------------
   _bind() {
+    this.el.addEventListener('input',e=>{
+      if(!e.target.matches('.entry-filter'))return;
+      const toc=e.target.closest('.toc');
+      const value=e.target.value.trim().toLowerCase();
+      let count=0;
+      for(const ch of toc.querySelectorAll('.toc-ch')){
+        let size=0;
+        for(const row of ch.querySelectorAll('li')){
+          row.hidden=!row.querySelector('.tn').textContent.toLowerCase().includes(value);
+          if(!row.hidden)size++;
+        }
+        ch.hidden=!size;
+        count+=size;
+      }
+      toc.querySelector('.no-entry').hidden=!!count;
+    });
     const full = $('atlasFull');
     $('atlasMode').addEventListener('click', () => {
       if (this.busy) return;
