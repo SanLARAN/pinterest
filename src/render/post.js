@@ -4,12 +4,28 @@ import { effectiveGraphics } from './graphicsSettings.js';
 // fear flicker and tape-roll interference.
 import * as THREE from 'three';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-import { shared } from './sonar.js';
+import { shared, SHADOW_LOOKUP, GLOW_SLOTS } from './sonar.js';
 
 // Reuse Three's tested edge search inside the existing composite, before grain and scanlines.
 // No extra full-size framebuffer, and no multisampled half-float resolve.
 const FXAA = FXAAShader.fragmentShader
-  .slice(FXAAShader.fragmentShader.indexOf('#define EDGE_STEP_COUNT'), FXAAShader.fragmentShader.lastIndexOf('void main()'));
+  .slice(FXAAShader.fragmentShader.indexOf('#define EDGE_STEP_COUNT'), FXAAShader.fragmentShader.indexOf('vec4 ApplyFXAA('))
+  // The scene has no mip chain. Explicit LOD also avoids divergent gradients
+  // in the two early-out loops on D3D11.
+  .replace('texture( tex2D, uv )', 'textureLod( tex2D, uv, 0. )') + /* glsl */ `
+// One return path for ANGLE's HLSL compiler. Flat pixels still skip the
+// edge search, but both paths finish with a sample at a defined coordinate.
+vec4 ApplyFXAA(sampler2D image, vec2 texel, vec2 uv) {
+  LuminanceData l = SampleLuminanceNeighborhood(image, texel, uv);
+  vec2 offset = vec2(0.);
+  if (!ShouldSkipPixel(l)) {
+    EdgeData e = DetermineEdge(texel, l);
+    float edge = DetermineEdgeBlendFactor(image, texel, l, e, uv);
+    float stepSize = e.pixelStep * max(edge, DeterminePixelBlendFactor(l));
+    offset = e.isHorizontal ? vec2(0., stepSize) : vec2(stepSize, 0.);
+  }
+  return Sample(image, uv + offset);
+}`;
 
 
 const FS_VERT = /* glsl */ `
@@ -57,6 +73,11 @@ void main() {
 // the sun's share out of the fog the world shader already put there. Out come the shafts between the trunks
 // and the dark wedges of their shadows hanging in the milk. r: the light, g: the shade.
 const RAYS_FRAG = /* glsl */ `
+${SHADOW_LOOKUP}
+uniform bool uLocal;
+uniform vec4 uSource[2]; // centre and radius
+uniform vec4 uScatter[2]; // radiance and shadow row
+uniform vec4 uCone[2];
 uniform sampler2D tDepth;
 uniform sampler2D uSunMap;
 uniform mat4 uSunMat;
@@ -80,12 +101,40 @@ float sunAt(vec3 p) {
   vec4 t = texture2D(uSunMap, q.xy);
   return step(q.z - uSunK.w * 2.0, t.r + t.g / 255.0);
 }
+// Integrate only the segment inside a light's sphere in front of the first
+// opaque surface. A second depth test from the lamp cuts the shafts at walls.
+vec3 fogLight(vec3 dir,float stop,float jitter,vec4 bulb,vec4 tint,vec4 cone) {
+  if (bulb.w<=0.) return vec3(0.);
+  vec3 o = uCamPos-bulb.xyz;
+  float b = dot(o,dir), disc = b*b-dot(o,o)+bulb.w*bulb.w;
+  if (disc <= 0.) return vec3(0.);
+  float span=sqrt(disc), lo=max(0.,-b-span), hi=min(stop,-b+span);
+  if (hi<=lo) return vec3(0.);
+  float delta = (hi-lo)/12., total=0.;
+  for (int i=0;i<12;i++) {
+    float t = lo+(float(i)+jitter)*delta;
+    vec3 v = o + dir*t;
+    float d = max(.001,length(v));
+    float beam = cone.w>0. ? smoothstep(cone.w,mix(cone.w,1.,.48),dot(cone.xyz,v)/d) : 1.;
+    float k = max(0.,1.-d/bulb.w);
+    float visibility = shTap(v,tint.w,bulb.w,d-.04);
+    total += visibility * k*k * beam * smoothstep(.16,1.12,t) / (1. + d*d*.32);
+  }
+  return tint.rgb * (total*delta);
+}
 void main() {
   float z = texture2D(tDepth, vUv).r;
   vec4 vp = uInvProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
   vp.xyz /= vp.w;
   float dist = z >= 0.99999 ? 1e4 : length(vp.xyz);
   vec3 dir = normalize((uCamWorld * vec4(vp.xyz, 0.0)).xyz);
+  if (uLocal) {
+    float j = hashR(gl_FragCoord.xy);
+    vec3 shafts = fogLight(dir,dist,j,uSource[0],uScatter[0],uCone[0])
+                + fogLight(dir,dist,1.-j,uSource[1],uScatter[1],uCone[1]);
+    gl_FragColor=vec4(shafts,1.);
+    return;
+  }
   float far = min(dist, uMaxD);
   const int N = 22;
   float dt = far / float(N);
@@ -101,7 +150,9 @@ void main() {
   float k = uDensity * dt;
   float mu = dot(dir, uSunDir), g = 0.5;
   float hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
-  gl_FragColor = vec4(lit * k * hg, shade * k, 0.0, 1.0);
+  // Constrain the forward peak near the solar disc. The old 6x phase boost
+  // blew out even the foreground and double-counted the world haze.
+  gl_FragColor = vec4(lit * k * hg * .21, shade * k * .28, 0.0, 1.0);
 }
 `;
 
@@ -136,8 +187,38 @@ uniform sampler2D tRays;
 uniform float uRays;
 uniform vec3 uRayC;
 uniform vec3 uRayFog;
+uniform sampler2D tDepth;
+uniform vec4 uContact; // near, far, inverse focal length in pixels, strength
 varying vec2 vUv;
 ${FXAA}
+// Opposite samples cancel on a sloped plane. Ignore gaps past the radius
+// (e.g. sky behind a pine) instead of outlining silhouettes.
+float eyeZ(vec2 uv) {
+  float z = textureLod(tDepth,uv,0.).r;
+  return uContact.x*uContact.y / mix(uContact.y,uContact.x,z);
+}
+float horizon(vec2 uv, vec2 off, float z, float r) {
+  vec2 d = z - vec2(eyeZ(uv+off),eyeZ(uv-off));
+  vec2 slope = d * inversesqrt(d*d + vec2(r*r));
+  float ridge = max(0.,slope.x+slope.y-.075);
+  vec2 att = 1.-smoothstep(vec2(.08),vec2(.66),abs(d));
+  return min(1.,ridge) * max(att.x*step(.0,d.x),att.y*step(.0,d.y));
+}
+float contact(vec2 uv) {
+  float z = eyeZ(uv);
+  if (z > 36.) return 1.;
+  float size = max(.0001,z*uContact.z);
+  float px = clamp(.13 / size,2.,14.);
+  float r = px*size;
+  vec2 o = px / uRes;
+  float shade = horizon(uv,o*vec2(.37,.08),z,r*.38)
+    + horizon(uv,o*vec2(-.15,.49),z,r*.51)
+    + horizon(uv,o*vec2(.64,.74),z,r)
+    + horizon(uv,o*vec2(-.92,.8),z,r*1.22)
+    + horizon(uv,o*vec2(1.75,-.21),z,r*1.76)
+    + horizon(uv,o*vec2(.42,2.1),z,r*2.14);
+  return 1. - min(.57,.154*shade) * (1.-smoothstep(14.,36.,z))*uContact.w;
+}
 vec4 sceneSample(vec2 uv) {
   return uAA ? ApplyFXAA(tScene, 1.0 / uRes, uv) : texture2D(tScene, uv);
 }
@@ -192,9 +273,14 @@ void main() {
   col.g = s0.g;
   col.b = ab < 0.00001 ? s0.b : sceneSample(uv - rd * ab).b;
   float ashK = clamp(s0.a, 0.0, 1.0); // the scene marks what a lamp lights in its own colours (alpha → 0)
+  if (uContact.w > .001) col *= contact(uv);
   vec3 bl = texture2D(tBloom, uv).rgb;
   col += bl * uBloom * uUserBloom;
-  if (uRays > 0.001) {
+  if (uRays < 0.) {
+    vec2 shift = 1. / uRes;
+    col += .25*(texture2D(tRays,uv+shift).rgb + texture2D(tRays,uv-shift).rgb
+       + texture2D(tRays,uv+vec2(-shift.x,shift.y)).rgb + texture2D(tRays,uv+vec2(shift.x,-shift.y)).rgb);
+  } else if (uRays > 0.001) {
     // (4.0) the shafts (half size, so four taps smooth the march's dither away)
     vec2 tx = 1.0 / uRes;
     vec2 rr = (texture2D(tRays, uv + tx * vec2(-1.2, -0.6)).rg + texture2D(tRays, uv + tx * vec2(1.2, 0.6)).rg
@@ -215,7 +301,7 @@ void main() {
   col = mix(col, col * vec3(1.06, 0.98, 0.9), uWarm);
 
   // tunnel vision: the dark closes in when something is near
-  float vig = smoothstep(1.02 - uDanger * 0.32, 0.1, dist);
+  float vig = 1. - smoothstep(.1, 1.02 - uDanger * .32, dist);
   col *= mix(1.0, vig, uUserVignette * 0.92 * (1.0 - 0.72 * uWarm));
   float beat = 0.6 + 0.4 * sin(uTime * 6.0);
   col += vec3(0.3, 0.0, 0.01) * uDanger * (1.0 - vig) * beat;
@@ -234,8 +320,8 @@ void main() {
 
   // grain: the darkness is never empty
   float n = hash12(gl_FragCoord.xy + fract(uTime * 7.13) * 917.0);
-  col += (n - 0.5) * uGrain * uUserGrain * (0.75 + 0.5 * (1.0 - clamp(lum * 3.0, 0.0, 1.0)));
-  col *= mix(1.0, 0.965 + 0.035 * sin(gl_FragCoord.y * 3.14159 + uTime * 2.0), uUserScanlines);
+  col += (n - 0.5) * uGrain * uUserGrain * (0.75 + 0.5 * (1.0 - clamp(lum * 3.0, 0.0, 1.0))) * (1. - .58*uWarm);
+  col *= mix(1.0, 0.975 + 0.025 * sin(gl_FragCoord.y * 3.14159 + uTime * 2.0), uUserScanlines*(1.-.75*uWarm));
   // slow film breathing + fear flicker
   col *= mix(1.0, 0.975 + 0.025 * sin(uTime * 1.7 + sin(uTime * 0.37) * 3.0), uUserFlicker) * (1.0 - uFlicker * uUserFlicker);
   col *= uFade;
@@ -299,9 +385,14 @@ export class Post {
     });
     // (4.0) the morning's light shafts: the scene's depth (to know how far each ray goes) and a half-size target
     this.rtScene.depthTexture = new THREE.DepthTexture(4, 4);
+    this.comp.uniforms.tDepth = { value: this.rtScene.depthTexture };
+    this.comp.uniforms.uContact = { value: new THREE.Vector4() };
     this.rtRays = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const pair = () => ({ value: [new THREE.Vector4(),new THREE.Vector4()] });
     this.rays = new THREE.ShaderMaterial({
       uniforms: {
+        uShadowMap: shared.uShadowMap, uLocal: { value: false },
+        uSource: pair(), uScatter: pair(), uCone: pair(),
         tDepth: { value: this.rtScene.depthTexture },
         uSunMap: shared.uSunMap, uSunMat: shared.uSunMat, uSunK: shared.uSunK,
         uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
@@ -350,7 +441,7 @@ export class Post {
   setRays(on) { this.raysOn = !!on; }
 
   // (4.0) how strong the shafts are this frame: the morning's milk (uFog · uMorning) is where they live; the clear
-  // victory dawn has a faint haze of them; at night there's no sun and no pass at all
+  // victory dawn has a faint haze of them. At night the same buffer can carry local light.
   _raysStrength() {
     if (!this.raysOn || shared.uSunK.value.x <= 0) return 0;
     const dawn = shared.uDawn.value, milk = shared.uFog.value * shared.uMorning.value;
@@ -363,21 +454,59 @@ export class Post {
     this.renderer.render(this.fsScene, this.cam);
   }
 
-  render(scene, camera) {
+  // At most one close light and one work lamp. The garage uses its own lights,
+  // and a plain echo can never leave a pool of lit air behind.
+  _nightLights(pos) {
+    const u = this.rays.uniforms;
+    let active = false;
+    for (let kind=0;kind<2;kind++) {
+      const lights = kind ? shared.uLamp.value : shared.uGlow.value;
+      const shadows = kind ? shared.uShL.value : shared.uShG.value;
+      const source = u.uSource.value[kind], cone = u.uCone.value[kind];
+      source.w = 0;
+      let score = 0;
+      for (let i=0;i<lights.length;i++) {
+        const L = lights[i], S = shadows[i];
+        if (L.w <= .01 || S.w <= 0) continue;
+        const d = Math.hypot(pos.x-S.x,pos.y-S.y,pos.z-S.z);
+        const fade = 1-THREE.MathUtils.smoothstep(d,S.w+6,S.w+22);
+        const value = L.w*fade/(1+d*d*.04);
+        if (value <= score) continue;
+        score = value;
+        source.copy(S);
+        if (kind) cone.set(0,0,0,0);
+        else cone.copy(shared.uGlowD.value[i]);
+        const c = shared.uGlowC.value[i];
+        const k = L.w*fade*(kind ? .043 : cone.w > 0 ? .032 : .018);
+        u.uScatter.value[kind].set(kind ? k : k*c.x, kind ? .69*k : k*c.y, kind ? .35*k : k*c.z, kind ? GLOW_SLOTS+i : i);
+        active = true;
+      }
+    }
+    return active;
+  }
+
+  render(scene, camera, nightAir = false) {
     const r = this.renderer;
     r.setRenderTarget(this.rtScene);
     r.clear();
     r.render(scene, camera);
 
     const rays = this._raysStrength();
-    this.u.uRays.value = rays;
-    if (rays > 0.001) {
+    // Reuse the depth attachment (no extra render target or pass). Skip this
+    // on low, with shadows off, and in the ink-black sonar view.
+    const contact = this.raysOn && camera.isPerspectiveCamera ? Math.min(1,this.u.uWarm.value*3) : 0;
+    if (contact > 0) this.u.uContact.value.set(camera.near, camera.far, 2 / (this.h * camera.projectionMatrix.elements[5]), contact);
+    else this.u.uContact.value.w = 0;
+    const local = nightAir && this.raysOn && shared.uDawn.value <= .001 && this._nightLights(camera.position);
+    this.u.uRays.value = local ? -1 : rays;
+    if (local || rays > 0.001) {
       const R = this.rays.uniforms, milk = shared.uFog.value * shared.uMorning.value;
+      R.uLocal.value = local;
       R.uInvProj.value.copy(camera.projectionMatrixInverse);
       R.uCamWorld.value.copy(camera.matrixWorld);
       R.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);
-      // (the same fog the world shader draws: sonar.js — milk 0.05 a metre, the clear dawn 0.016)
-      R.uDensity.value = 0.016 + (0.05 - 0.016) * milk;
+      // Same extinction range as the forest shader.
+      R.uDensity.value = .011 + .017 * milk;
       R.uTime.value = this.u.uTime.value;
       this._pass(this.rays, this.rtRays);
     }

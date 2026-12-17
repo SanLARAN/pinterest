@@ -1992,7 +1992,7 @@ export class Game {
       this.state = 'over';
       fx.fade = 0;
       this.audio.setAmbience(0, 0);
-      if (this.onEnd) is.onEnd({ won: false, cause: 'shkaf' });
+      if (this.onEnd) this.onEnd({ won: false, cause: 'shkaf' });
     }
   }
 

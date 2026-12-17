@@ -327,7 +327,7 @@ export class Menus {
     const titles = { scream: 'deadScream', crawler: 'deadCrawler', watcher: 'deadWatcher', howler: 'deadHowler', shkaf: 'deadShkaf', angler: 'deadAngler', razlom: 'deadRazlom', shiftEnd: 'deadShiftEnd' };
     let title = won ? (bog ? t('l2WinTitle') : isEsc ? t('escTitle') : t('winTitle')) : t(titles[res.cause] || 'deadTitle');
     const who = !won && res.cause !== 'scream' ? (t('deathBy')[res.cause] || '') : '';
-    let sub = won ? (isEsc ? (res.alive === false ? t('escSubHurt') : B('escSub')) : t('winSub')) : who ? `— ${who}` : '';
+    let sub = won ? (isEsc ? t(res.alive === false ? 'escSubHurt' : 'escSub') : t('winSub')) : who ? `— ${who}` : '';
     if (res.cause === 'shiftEnd' && !won) {
       // (3.1m) the forest's last morning ran out with the УАЗ in the yard: nobody died, nobody got out
       sub = t('shiftEndSub');

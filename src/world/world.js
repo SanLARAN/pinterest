@@ -1,4 +1,6 @@
 import { CAMP_TENT } from './campLayout.js';
+import { GK } from '../ui/garageSet.js';
+import { spruce, generatorTrim, dinghy } from './forestry.js';
 // Procedural forest: terrain + thousands of low-poly trees + landmarks, merged into chunk meshes.
 import * as THREE from 'three';
 import { CFG } from '../core/config.js';
@@ -330,14 +332,7 @@ export class World {
     const ph = rng.float(0, 6);
     this.addProp(x, z, (b) => {
       b.place(x, y - 0.3, z, tx, ry, tz, s, s * rng.float(0.95, 1.05), s);
-      b.cylinder(5, 0.27, 0.12, trunkH + layers * 1.5, KIND.BARK, { capTop: false });
-      let yb = trunkH, r = r0;
-      for (let i = 0; i < layers; i++) {
-        const h = 2.7 - i * 0.28;
-        b.cone(7, r, h, KIND.LEAF, { y0: yb, phase: ph + i });
-        yb += h * 0.56;
-        r *= 0.73;
-      }
+      spruce(b, trunkH, layers, r0, ph);
     });
     this.col.circle(x, z, 0.3 * s, 10 * s, CAP.TREE);
   }
@@ -387,7 +382,9 @@ export class World {
     this.addProp(x, z, (b) => {
       const r2 = new RNG(seedA);
       b.place(x, y - 0.3, z, rng.float(-0.06, 0.06), ry, 0, s);
-      b.cylinder(5, 0.2, 0.12, h + 1, KIND.BARK, { capTop: false });
+      b.cylinder(6, .183, .074, h + 1, KIND.BIRCH, { capTop: false });
+      b.limb([0,h-.98,0],[.89,h+.52,.35],.08,.04,KIND.BIRCH,4);
+      b.limb([0,h-.6,0],[-.7,h+.94,.23],.071,.032,KIND.BIRCH,4);
       b.place(x, y - 0.3 + (h + 1.2) * s, z, 0, ry, 0, s);
       b.rock(1.9, () => r2.next(), KIND.LEAF, 0.4, 0.85);
       b.place(x + 0.6 * s, y - 0.3 + (h + 0.2) * s, z + 0.4 * s, 0, ry + 1, 0, s * 0.7);
@@ -506,14 +503,37 @@ export class World {
       localPlace(b, base, CAMP_TENT.x, 0, CAMP_TENT.z, 0, CAMP_TENT.yaw, 0);
       const { halfWidth: hw, halfLength: hl, height: hh } = CAMP_TENT;
       const A = [-hw, 0, -hl], B = [hw, 0, -hl], C = [0, hh, -hl + 0.3], D = [-hw, 0, hl], E = [hw, 0, hl], F = [0, hh * 0.7, hl];
-      b.quadN(A, D, F, C, [-1, 0.6, 0], KIND.WOOD);
-      b.quadN(B, C, F, E, [1, 0.6, 0], KIND.WOOD);
-      b.quadN(A, C, F, D, [1, -0.6, 0], KIND.WOOD);
-      b.quadN(B, E, F, C, [-1, -0.6, 0], KIND.WOOD);
-      b.triN(A, B, C, [0, 0, -1], KIND.WOOD);
-      // backpack
-      localPlace(b, base, 2.1, 0.3, 2.4, 0.2, 0.7, 0);
-      b.box(0.45, 0.6, 0.3, KIND.WOOD);
+      b.quadN(A, D, F, C, [-1, 0.6, 0], GK.CANVAS);
+      b.quadN(B, C, F, E, [1, 0.6, 0], GK.CANVAS);
+      b.quadN(A, C, F, D, [1, -0.6, 0], GK.CANVAS);
+      b.quadN(B, E, F, C, [-1, -0.6, 0], GK.CANVAS);
+      b.triN(A, B, C, [0, 0, -1], GK.CANVAS);
+      b.limb(C,F,.024,.021,GK.WOODDARK);
+      for (const [a,t] of [[A,C],[B,C],[D,F],[E,F]]) {
+        b.limb(a,t,.022,.021,GK.WOODDARK);
+        const peg=[a[0]*1.23,.09,a[2]*1.1];
+        b.limb(peg,[peg[0],-.07,peg[2]],.025,.018,GK.TIN);
+        b.limb(peg,t,.006,.006,KIND.BONE,3);
+      }
+      // The spare pack: a rolled blanket, flap, two webbing straps and side pockets.
+      localPlace(b, base, 2.1, .035, 2.4, .11, .7);
+      b.taper(.43,.29,.37,.26,.51,GK.CANVAS);
+      b.limb([-.27,.535,0],[.27,.535,0],.099,.099,GK.WOODDARK,9);
+      for (const side of [-1,1]) {
+        const x = .127*side;
+        b.limb([x-.018,.535,0],[x+.018,.535,0],.104,.104,GK.RUBBER,9);
+        b.limb([x,.07,.147],[x,.53,.112],.016,.016,GK.DARK);
+        b.limb([x,.237,.15],[x,.272,.15],.021,.021,GK.TIN);
+        b.limb([.204*side,.06,0],[.204*side,.3,0],.086,.072,GK.CANVAS,6);
+      }
+      // Charcoal and short split logs under the flame. Independent of placement RNG.
+      localPlace(b, base, 0, 0, 0);
+      b.cylinder(13,.79,.69,.048,GK.DARK);
+      for (let i=0;i<15;i++) {
+        const a=i*2.4, r=.14+.46*rr();
+        localPlace(b,base,r*Math.cos(a),.067,r*Math.sin(a),0,a);
+        b.rock(.085+.045*rr(),rr,GK.RUBBER,.23,.55);
+      }
     });
     this.col.circle(L.x, L.z, 1.05, 0.5, CAP.ROCK);
     this.col.add(L.x - 3.4, L.z - 1.8, L.x - 2.1, L.z - 3.4, 0.26, 0.6, CAP.WOOD);
@@ -566,6 +586,28 @@ export class World {
       }
       localPlace(b, base, -2.2, H + 1.2, -1.2);
       b.box(0.6, 2.6, 0.6, KIND.ROCK);
+      // Corner posts, clapboard shadow lines, overlapping seams on the roof.
+      for (const side of [-1,1]) {
+        for (const end of [-1,1]) {
+          localPlace(b,base,side*W/2,H/2,end*D/2);
+          b.box(.29,H,.29,GK.WOODDARK);
+        }
+        for (let j=1;j<=9;j++) {
+          localPlace(b,base,side*(W/2+.102),j*.255,0);
+          b.box(.023,.026,D,GK.WOODDARK);
+        }
+        localPlace(b,base,0,0,0);
+        for(let j=0;j<=10;j++) b.limb([-3.95+j*.79,ridge+.024,0],[-3.95+j*.79,H-.128,side*(D/2+ov)],.034,.03,GK.WOODDARK,4);
+        b.limb([-4,H-.13,side*(D/2+ov)],[4,H-.13,side*(D/2+ov)],.084,.084,GK.WOODDARK);
+      }
+      for(const x of [.48,1.92]) {
+        localPlace(b,base,x,1.15,D/2+.12);
+        b.box(.14,2.2,.09,GK.WOODDARK);
+      }
+      localPlace(b,base,1.2,2.23,D/2+.12);
+      b.box(1.75,.17,.13,GK.WOODDARK);
+      localPlace(b,base,-2.2,H+2.49,-1.2);
+      b.box(.73,.14,.73,GK.DARK);
       // furniture
       localPlace(b, base, -1.6, 0.2, -1.4);
       b.box(1.5, 0.8, 0.9, KIND.WOOD, { bottom: true });
@@ -950,7 +992,7 @@ export class World {
       }
       // a small rowboat, half sunk
       b.place(L.x + 6, wy - 0.15, L.z + 8, 0.25, 0.8, 0.1, 1);
-      b.taper(0.6, 2.6, 1.2, 3.0, 0.6, KIND.WOOD);
+      dinghy(b);
     });
     // Water is not a solid capsule. Depth, buoyancy and the lake itself keep the rules now.
   }
@@ -1252,22 +1294,20 @@ export class World {
       const base = makeBase(s.x, s.y, s.z, s.yaw);
       const M = KIND.METAL;
       localPlace(b, base, 0, 0, 0);
-      for (const z of [-0.3, 0.3]) b.limb([-0.68, 0.06, z], [0.68, 0.06, z], 0.045, 0.045, M, 4); // skids
+      for (const z of [-0.3, 0.3]) b.limb([-0.68, 0.06, z], [0.68, 0.06, z], 0.058, 0.058, GK.DARK, 6);
       localPlace(b, base, 0, 0.12, 0);
-      b.box(1.12, 0.6, 0.6, M, { bottom: true }); // engine housing
+      b.box(1.12, 0.6, 0.6, GK.DARK, { bottom: true });
       localPlace(b, base, 0.05, 0.72, 0);
       b.box(0.86, 0.24, 0.48, M, { bottom: true }); // fuel tank
       localPlace(b, base, 0.3, 0.96, 0.05);
-      b.cylinder(6, 0.06, 0.06, 0.06, M); // filler cap
+      b.cylinder(10, .061, .061, .049, GK.REDPAINT);
       localPlace(b, base, 0.3, 0.42, 0.31, Math.PI / 2, 0, 0);
-      b.cylinder(8, 0.2, 0.2, 0.08, M); // flywheel cover
-      localPlace(b, base, -0.33, 0.46, 0.31);
-      b.box(0.34, 0.26, 0.04, KIND.WOOD); // control panel
+      b.cylinder(16, 0.205, 0.2, 0.08, M); // flywheel cover
       localPlace(b, base, 0, 0, 0);
       // roll cage
       for (const [x, z] of [[-0.62, -0.34], [0.62, -0.34], [-0.62, 0.34], [0.62, 0.34]]) b.limb([x, 0.06, z], [x, 0.98, z], 0.025, 0.025, M, 4);
       for (const z of [-0.34, 0.34]) b.limb([-0.62, 0.98, z], [0.62, 0.98, z], 0.025, 0.025, M, 4);
-      b.limb([-0.48, 0.72, -0.18], [-0.52, 1.28, -0.22], 0.045, 0.04, M, 5); // exhaust
+      b.limb([-0.48, 0.72, -0.18], [-0.52, 1.28, -0.22], 0.045, 0.04, GK.DARK, 7);
       // lamp pole + head
       const px = 0.78, pz = -0.32;
       b.limb([px, 0, pz], [px, 3.15, pz], 0.05, 0.035, M, 5);
@@ -1277,9 +1317,7 @@ export class World {
       localPlace(b, base, 0, 0, 0);
       b.limb([0.56, 0.3, -0.3], [px, 0.05, pz + 0.05], 0.015, 0.015, M, 3); // cable
       b.limb([px, 0.05, pz + 0.05], [px, 1.2, pz + 0.02], 0.012, 0.012, M, 3);
-      // a toolbox someone dropped
-      localPlace(b, base, -0.95, 0.12, 0.55, 0, 0.5, 0);
-      b.box(0.42, 0.22, 0.2, KIND.WOOD);
+      generatorTrim(b,(...args) => localPlace(b,base,...args));
     });
   }
 

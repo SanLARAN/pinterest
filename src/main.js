@@ -22,6 +22,7 @@ import { World } from './world/world.js';
 import { shared, createWorldMaterial, createMotes, createSky } from './render/sonar.js';
 import { Pulses } from './render/pulses.js';
 import { Post } from './render/post.js';
+import { LakeMirror } from './render/lakeMirror.js';
 import { qualityPlan } from './render/quality.js';
 import { effectiveGraphics } from './render/graphicsSettings.js';
 import './graphics.css';
@@ -115,6 +116,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(CFG.FOV, innerWidth / innerHeight, 0.05, CFG.CAMERA_FAR);
 camera.rotation.order = 'YXZ';
 const post = new Post(renderer);
+const lakeMirror = new LakeMirror();
 const shadows = new OmniShadows(renderer); // walls stop light (filled with the forest once it's generated)
 const sunShadow = new SunShadow(renderer, shadows); // (4.0) ...and in the morning the trees stop the sun
 
@@ -224,6 +226,7 @@ function applyAntialias() {
 }
 function applyGraphics() {
   const g = effectiveGraphics(settings.graphics);
+  shared.uDetail.value = settings.quality === 'low' ? 0 : 1;
   post.setGraphics(settings.graphics);
   shadows.enabled = g.shadows;
   sunShadow.enabled = g.shadows;
@@ -1231,10 +1234,11 @@ function step(now, render) {
   renderer.info.reset();
   shadows.update(camera);
   sunShadow.update(state === 'playing' || state === 'paused' || state === 'over' ? camera.position : null);
+  lakeMirror.update(renderer, scene, camera, sky, world, settings.quality === 'high' && !perf.recovery, post.w, post.h);
   // (4.0) the camera's frame is what the lens saw — not your own hands holding it up
   const photoHide = !!game?.camItem?.wantShot && game.fieldView.root.visible;
   if (photoHide) game.fieldView.root.visible = false;
-  post.render(scene, camera);
+  post.render(scene, camera, world.mapId === 'forest' && !perf.recovery);
   if (photoHide) game.fieldView.root.visible = true;
   // 2.1u: the highlight director's eye — only while the night is actually running
   const grabsBefore = hlGrabs;

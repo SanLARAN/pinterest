@@ -18,6 +18,7 @@ export const KIND = {
   WATER: 10,
   SHARD: 11,
   TRAIL: 54, TRAIL_GRASS: 55, TRAIL_RUT: 56,
+  BIRCH: 57,
 };
 
 const _q = new THREE.Quaternion();

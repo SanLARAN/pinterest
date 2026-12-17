@@ -10,6 +10,7 @@
 // world, the people around it and their faces the same way a glow stick does.
 import * as THREE from 'three';
 import { shared } from '../render/sonar.js';
+import { surfaceUniforms } from '../render/surfaces.js';
 import { clamp, lerp, smoothstep } from '../core/rng.js';
 
 const FIRE_C = [1.0, 0.52, 0.2]; // ember orange
@@ -39,19 +40,27 @@ const FLAME_VERT = /* glsl */ `
 const FLAME_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uLit;
+  uniform sampler2D uPrint;
   varying vec2 vUv;
   varying float vPh;
   void main() {
     float y = vUv.y;
-    float edge = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
-    float body = edge * pow(max(1.0 - y, 0.0), 0.6) * smoothstep(0.0, 0.1, y);
+    // Two updrafts travel at different speeds. A hotter base and separate
+    // tongues avoid the single clipped white triangle of seven additive quads.
+    vec2 uv = vec2(vUv.x*.24 + vPh, y*.31 - .32*uTime);
+    float draft = texture2D(uPrint,uv).r;
+    float curl = texture2D(uPrint,uv*vec2(1.83,1.4) + vec2(y*.11,-.19*uTime)).r;
+    float axis = vUv.x - .5 + (draft-.5)*(.35+y*.54);
+    float edge = 1. - smoothstep(.10,.48,abs(axis)+y*.08);
+    float tongue = smoothstep(.1,.42,draft*.75+curl*.52-y*.55);
+    float body = edge * tongue * (1.-y*y) * smoothstep(0.0,.07,y);
     float flick = 0.72 + 0.28 * sin(uTime * 13.0 + vPh * 12.0) * sin(uTime * 6.7 + vPh * 3.0);
-    vec3 hot = vec3(1.0, 0.82, 0.46);
-    vec3 mid = vec3(1.0, 0.47, 0.11);
-    vec3 tip = vec3(0.34, 0.06, 0.01);
+    vec3 hot = vec3(1.0, 0.59, 0.21);
+    vec3 mid = vec3(1.0, 0.27, 0.027);
+    vec3 tip = vec3(0.56, 0.042, 0.002);
     vec3 col = mix(hot, mid, smoothstep(0.04, 0.5, y));
     col = mix(col, tip, smoothstep(0.5, 1.0, y));
-    float a = body * flick * uLit;
+    float a = body * flick * uLit * .72;
     if (a < 0.004) discard;
     // additive blending multiplies by alpha as well, so writing a here squared it and the flames
     // went out long before the fire did: keep alpha at 1 and let a do all of the dying
@@ -146,7 +155,7 @@ export class Campfire {
     geo.setAttribute('aUv', new THREE.BufferAttribute(new Float32Array(uv), 2));
     geo.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array(phase), 1));
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: shared.uTime, uLit: { value: 1 } },
+      uniforms: { uTime: shared.uTime, uLit: { value: 1 }, uPrint: surfaceUniforms.uPrint },
       vertexShader: FLAME_VERT,
       fragmentShader: FLAME_FRAG,
       transparent: true,
@@ -157,7 +166,7 @@ export class Campfire {
     this.flames = new THREE.Mesh(geo, mat);
     this.flames.frustumCulled = false;
     this.flames.renderOrder = 6;
-    this.flames.position.y = 0.18;
+    this.flames.position.y = .072;
     this.group.add(this.flames);
     // the bloom of the fire on the air: one soft additive sprite, cheap and no post pass needed
     const gm = new THREE.SpriteMaterial({
@@ -347,7 +356,7 @@ export class Campfire {
     this.flames.material.uniforms.uLit.value = this.lit;
     this.embers.material.uniforms.uLit.value = Math.max(this.lit, this.ember * 0.5);
     this.flames.scale.setScalar((0.62 + 0.04 * Math.sin(t * 3.1) + 0.13 * this.lit));
-    this.glow.material.opacity = (0.34 * this.lit + 0.3 * this.ember) * (0.86 + 0.14 * Math.sin(t * 7.3));
+    this.glow.material.opacity = (.21 * this.lit + .23 * this.ember) * (.86 + .14 * Math.sin(t * 7.3));
     this.glow.scale.setScalar(1.5 + 0.45 * this.lit + 0.07 * Math.sin(t * 5.1));
     this.glow.material.color.setRGB(1, 0.5 + 0.12 * this.lit, 0.18 + 0.06 * this.lit);
     // smoke: a slow column that leans with the same wind the trees move in

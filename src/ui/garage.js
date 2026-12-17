@@ -22,17 +22,20 @@ import {
 } from './garageSet.js';
 import { departPlan } from './departure.js';
 import { cleanLook, lookKey } from '../game/carLook.js'; // 4.2: rims, tint, stickers
+import { SURFACE_GLSL, surfaceUniforms } from '../render/surfaces.js';
 import { decalMaterialFrom, stickerTexture, decalGeometry } from '../render/carPaint.js';
 import { BOARD, boardingPlan, poseBoarding } from './boarding.js'; // 3.0u: everyone gets in before the key turns
 
 const PI = Math.PI;
 const VERT = /* glsl */ `
 attribute vec4 data;
+varying vec3 vLocal;
 varying vec3 vWorld;
 varying vec3 vBary;
 varying float vKind;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
+  vLocal = position;
   vWorld = wp.xyz;
   vBary = data.xyz;
   vKind = floor(data.w * 255.0 + 0.5);
@@ -42,6 +45,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 ${EDGE_GLSL}
+${SURFACE_GLSL}
 uniform float uTime;
 uniform vec3 uCam;
 uniform vec4 uPing;
@@ -110,12 +114,16 @@ void main() {
     float h = mix(uAppearY.x, uAppearY.y, uAppear);
     if (vWorld.y > h + (hash13(floor(vWorld * 37.0)) - 0.5) * 0.12) discard;
   }
-  vec3 N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  vec3 N = cross(dFdx(vWorld), dFdy(vWorld));
+  N = length(N) > 1e-12 ? normalize(N) : vec3(0.,1.,0.);
   vec3 toCam = uCam - vWorld;
   vec3 V = normalize(toCam);
   if (dot(N, V) < 0.0) N = -N;
   vec3 base = k == 12 ? vec3(.008,.014,.011) : k < 12 ? PAL[k] : k < 19 ? ((k == 13) ? uDye[0] : (k == 14 || k == 17) ? uDye[1] : (k == 15) ? uDye[2] : uDye[3]) : k >= 52 ? (k == 52 ? uCarDye[0] : uCarDye[1]) : GPAL[clamp(k - 19, 0, 30)];
 
+  float coat = finishGloss(k);
+  vec2 uv = planeUV(vLocal);
+  base = weather(base, uv, k, (k >= 19 || k == 4) ? uDetail : 0., coat);
   // the echo: a wavefront, a flash, an afterglow (a voice doesn't light the whole garage)
   float age = uTime - uPing.w;
   float d = length(vWorld - uPing.xyz);
@@ -194,6 +202,19 @@ void main() {
   light += vec3(0.42, 0.5, 0.62) * uAmb * (0.55 + 0.45 * N.y);
   light += vec3(0.55, 0.62, 0.75) * uFill.w * (0.25 + 0.75 * max(dot(N, uFill.xyz), 0.0));
   light += vec3(0.75, 0.84, 0.92) * lit * 0.35;
+  // Spill through the wicket and a broad workshop light over the passenger side.
+  // Project the window frame onto the floor: the two mullions break up the spill.
+  vec3 cold = vec3(.32,.61,.90);
+  vec3 bay = normalize(vec3(-.84,.49,-.18));
+  float edgeLight = pow(1.-clamp(dot(N,V),0.,1.),3.);
+  float rim = max(dot(N,bay),0.)*(.23+edgeLight);
+  light += cold*(.13+.64*rim)*(1.-uNeutral);
+  if (k == 19 || k == 39) {
+    vec2 win = vWorld.xz - vec2(-2.44,-.15);
+    win.x += win.y*.35;
+    vec2 pane = (1.-smoothstep(vec2(.37,.62),vec2(.62,1.05),abs(win))) * smoothstep(vec2(.01),vec2(.095),abs(win));
+    light += cold*pane.x*pane.y*uSky*.93;
+  }
 
   // contact shadows, dirt in the corners
   float occ = 1.0;
@@ -223,7 +244,18 @@ void main() {
   float st = hash13(floor(vWorld * uNoise * 1.7));
   float lum = dot(light, vec3(0.3, 0.5, 0.2));
 
-  vec3 col = base * light * (0.8 + 0.2 * st);
+  vec3 col = base * light * (.94 + .06 * st);
+  if (coat > 0. && uDetail > .0) {
+    // Reflections of the two overhead lamps and the long, cold skylight in
+    // the clearcoat. Tinted metal at normal incidence, white at grazing angles.
+    vec3 R = reflect(-V,N);
+    vec3 top = mix(vec3(.012,.009,.006), vec3(.085,.14,.19),smoothstep(-.05,.46,R.y));
+    float strip = 1.-smoothstep(.0,.11,abs(R.y-.26));
+    float wet = k == 39 ? .48 : 1.;
+    vec3 glint = top + cold*strip*.23 + vec3(1.,.72,.38)*spec*.53;
+    col += glint * coat * wet * (.42+edgeLight) * occ * (1.-uNeutral);
+    col += cold * rim * coat * .14;
+  }
   col += spec * shin * vec3(1.0, 0.9, 0.75) * 0.5;
   col += base * edge * (0.05 + 0.3 * min(lum, 1.5) + 0.35 * uHover + 0.8 * lit + 1.3 * ring);
   col += vec3(0.78, 0.85, 0.9) * ring * edge * 0.45;
@@ -528,6 +560,7 @@ export class Garage {
     this.voice = null; // id -> 0..1, set by the lobby
     const V4 = (x = 0, y = 0, z = 0, w = 0) => new THREE.Vector4(x, y, z, w);
     this.u = {
+      ...surfaceUniforms,
       uTime: { value: 0 },
       uCam: { value: new THREE.Vector3() },
       uPing: { value: V4(0, 0, 0, -1e4) },

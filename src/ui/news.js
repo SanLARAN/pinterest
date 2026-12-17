@@ -7,6 +7,21 @@ const KEY = 'hush.news.v1';
 // newest first. date: YYYY-MM-DD
 export const NEWS = [
   {
+    v:'5.0h',date:'2026-12-17',
+    ru:{title:'Magnum Opus · Свет в Лесничестве',items:[
+      'Утром сквозь туман проступают ярусы еловых веток. Подойди к озеру на высоком качестве графики — в воде увидишь лес, причал и борт лодки.',
+      'У костра дрожат языки пламени. Заведи генератор, и свет лампы над ним ляжет на туман. За краем света по-прежнему темно.',
+      'Разгляди свежую хвою, потёртый брезент, вольтметр на генераторе и блики на машине в гараже.',
+      'Итоги смены снова открываются и после успешного побега на УАЗе, и после гибели в шкафу в одиночной игре.',
+    ]},
+    en:{title:'Magnum Opus · Light in the Forestry',items:[
+      'In the morning, tiers of spruce branches emerge from the mist. Walk down to the lake on High to see the woods, pier and hull reflected in the water.',
+      'Flames curl around the logs. Start a generator and watch its lamp catch the fog. Beyond the pool of light, the dark is still pitch black.',
+      'Look closely for pine needles, worn canvas, the voltmeter on the generator and the glint of light on the car in the garage.',
+      'The shift report opens again after escaping in the UAZ or dying in a cabinet in solo play.',
+    ]},
+  },
+  {
     v:'5.0g',date:'2026-11-07',
     ru:{title:'Топь: погоня как в кино, лес гуще',items:[
       'Погоня на грунтовке начинается его глазами: две секунды низко над колеёй, между стволами, в его красном свете, прямо к твоим стоп-сигналам. Потом — руль.',

@@ -2,6 +2,7 @@
 // Every lit surface shows glowing low-poly wire edges + faint stippled faces.
 import * as THREE from 'three';
 import { CFG } from '../core/config.js';
+import { SURFACE_GLSL, surfaceUniforms } from './surfaces.js';
 
 const N = CFG.PULSE.slots;
 export const GLOW_SLOTS = 6; // small lights: glow sticks, the first-aid hut's lantern
@@ -14,6 +15,9 @@ export const SHADOW_TILE = 192;
 export const SHADOW_ROWS = GLOW_SLOTS + LAMP_SLOTS;
 
 export const shared = {
+  ...surfaceUniforms,
+  uLake: { value: null },
+  uLakeView: { value: new THREE.Vector4() },
   uTime: { value: 0 },
   uPA: { value: Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, -1e4)) }, // origin.xyz, start time
   uPB: { value: Array.from({ length: N }, () => new THREE.Vector4(30, 0, 0, 1)) }, // speed, radius, strength, decay
@@ -69,12 +73,36 @@ export const shadowLights = {
   lamp: new Array(LAMP_SLOTS).fill(null),
 };
 
+export const SHADOW_LOOKUP = /* glsl */ `
+#define SH_T ${SHADOW_TILE}.0
+#define SH_ROWS ${SHADOW_ROWS}.0
+uniform sampler2D uShadowMap;
+float shTap(vec3 v, float row, float R, float d) {
+  vec3 a = abs(v);
+  float face;
+  vec2 st;
+  float m;
+  if (a.x >= a.y && a.x >= a.z) {
+    m = a.x;
+    if (v.x > 0.0) { face = 0.0; st = vec2(v.z, v.y); } else { face = 1.0; st = vec2(-v.z, v.y); }
+  } else if (a.y >= a.z) {
+    m = a.y;
+    if (v.y > 0.0) { face = 2.0; st = vec2(v.x, v.z); } else { face = 3.0; st = vec2(v.x, -v.z); }
+  } else {
+    m = a.z;
+    if (v.z > 0.0) { face = 4.0; st = vec2(-v.x, v.y); } else { face = 5.0; st = vec2(v.x, v.y); }
+  }
+  st = clamp(st / max(m, 1e-5), -1.0 + 1.0 / SH_T, 1.0 - 1.0 / SH_T) * 0.5 + 0.5;
+  vec4 c = textureLod(uShadowMap, vec2((face + st.x) / 6.0, (row + st.y) / SH_ROWS), 0.);
+  return (c.r + c.g / 255.0) * R >= d ? 1.0 : 0.0;
+}
+`;
+
 export const PULSE_GLSL = /* glsl */ `
 #define MAXP ${N}
 #define MAXG ${GLOW_SLOTS}
 #define MAXL ${LAMP_SLOTS}
-#define SH_T ${SHADOW_TILE}.0
-#define SH_ROWS ${SHADOW_ROWS}.0
+${SHADOW_LOOKUP}
 uniform float uTime;
 uniform vec4 uPA[MAXP];
 uniform vec4 uPB[MAXP];
@@ -93,7 +121,6 @@ uniform float uFlareR;
 uniform vec4 uGlow[MAXG];
 uniform vec4 uGlowC[MAXG];
 uniform vec4 uGlowD[MAXG];
-uniform sampler2D uShadowMap;
 uniform vec4 uShG[MAXG];
 uniform vec4 uShL[MAXL];
 uniform vec4 uRoad;
@@ -104,7 +131,7 @@ uniform sampler2D uSunMap;
 uniform mat4 uSunMat;
 uniform vec4 uSunK;
 
-// (4.0) is P in the sun? 1 = yes. Four taps of the sun's depth picture (the casters seen from the sun), a little
+// (4.0) is P in the sun? 1 = yes. Sample the sun's depth picture (the casters seen from the sun) a little
 // off the surface so it doesn't shadow itself; outside the picture (or at night) everything is in the sun
 float sunShadow(vec3 P, vec3 Nrm) {
   if (uSunK.x <= 0.0) return 1.0;
@@ -113,35 +140,22 @@ float sunShadow(vec3 P, vec3 Nrm) {
   float edge = min(e2.x, e2.y);
   if (edge <= 0.0 || q.z >= 1.0) return 1.0;
   float d = q.z - uSunK.w;
-  float o = uSunK.z * 0.75, s = 0.0;
-  vec4 t = texture2D(uSunMap, q.xy + vec2(-o, -o)); s += step(d, t.r + t.g / 255.0);
-  t = texture2D(uSunMap, q.xy + vec2(o, -o)); s += step(d, t.r + t.g / 255.0);
-  t = texture2D(uSunMap, q.xy + vec2(-o, o)); s += step(d, t.r + t.g / 255.0);
-  t = texture2D(uSunMap, q.xy + vec2(o, o)); s += step(d, t.r + t.g / 255.0);
-  return mix(1.0, s * 0.25, smoothstep(0.0, 0.05, edge));
+  // Quadratic B-spline PCF. Nearest sampling preserves packed depth, and
+  // continuous weights keep thin branch shadows steady as the sun moves.
+  vec2 p = q.xy / uSunK.z, f = fract(p);
+  vec2 a = 0.5 * (1.0-f) * (1.0-f), c = 0.5 * f * f;
+  vec3 wx = vec3(a.x, 1.0-a.x-c.x, c.x), wy = vec3(a.y, 1.0-a.y-c.y, c.y);
+  float s = 0.0;
+  for (int j=0; j<3; j++) for (int i=0; i<3; i++) {
+    vec2 uv = (floor(p) - 0.5 + vec2(float(i),float(j))) * uSunK.z;
+    vec2 t = textureLod(uSunMap, uv, 0.0).rg;
+    s += wx[i] * wy[j] * step(d, t.r + t.g / 255.0);
+  }
+  return mix(1.0, s, smoothstep(0.0, 0.05, edge));
 }
 
 // ---- shadows: walls stop light. Each light has a row of six cube faces in the atlas; a texel holds how
 // far from the light the nearest thing is in that direction (16 bits over the light's reach)
-float shTap(vec3 v, float row, float R, float d) {
-  vec3 a = abs(v);
-  float face;
-  vec2 st;
-  float m;
-  if (a.x >= a.y && a.x >= a.z) {
-    m = a.x;
-    if (v.x > 0.0) { face = 0.0; st = vec2(v.z, v.y); } else { face = 1.0; st = vec2(-v.z, v.y); }
-  } else if (a.y >= a.z) {
-    m = a.y;
-    if (v.y > 0.0) { face = 2.0; st = vec2(v.x, v.z); } else { face = 3.0; st = vec2(v.x, -v.z); }
-  } else {
-    m = a.z;
-    if (v.z > 0.0) { face = 4.0; st = vec2(-v.x, v.y); } else { face = 5.0; st = vec2(v.x, v.y); }
-  }
-  st = clamp(st / max(m, 1e-5), -1.0 + 1.0 / SH_T, 1.0 - 1.0 / SH_T) * 0.5 + 0.5;
-  vec4 c = texture2D(uShadowMap, vec2((face + st.x) / 6.0, (row + st.y) / SH_ROWS));
-  return (c.r + c.g / 255.0) * R >= d ? 1.0 : 0.0;
-}
 
 // how much of a light gets to P (1 = all of it). sh: where the light's faces were drawn from + its reach
 float omniShadow(vec4 sh, float row, vec3 P, vec3 Nrm) {
@@ -159,9 +173,15 @@ float omniShadow(vec4 sh, float row, vec3 P, vec3 Nrm) {
   vec3 w = v / d;
   vec3 t1 = normalize(cross(w, abs(w.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vec3 t2 = cross(w, t1);
-  float s = texel * 1.25;
-  return 0.25 * (shTap(v + (t1 + t2) * s, row, sh.w, dd) + shTap(v + (t1 - t2) * s, row, sh.w, dd)
-               + shTap(v + (t2 - t1) * s, row, sh.w, dd) + shTap(v - (t1 + t2) * s, row, sh.w, dd));
+  // Centre-weighted PCF in the light's tangent plane. The inner taps fill
+  // the old four hard bands on slanted surfaces near a work lamp.
+  float s = texel * .95;
+  float centre = shTap(v,row,sh.w,dd);
+  float crossS = shTap(v + t1*s,row,sh.w,dd) + shTap(v - t1*s,row,sh.w,dd)
+               + shTap(v + t2*s,row,sh.w,dd) + shTap(v - t2*s,row,sh.w,dd);
+  float corners = shTap(v + (t1 + t2)*s,row,sh.w,dd) + shTap(v + (t1 - t2)*s,row,sh.w,dd)
+               + shTap(v + (t2 - t1)*s,row,sh.w,dd) + shTap(v - (t1 + t2)*s,row,sh.w,dd);
+  return (centre*4. + crossS*2. + corners)*.0625;
 #endif
 }
 
@@ -224,7 +244,10 @@ vec3 lampLight(vec3 P, vec3 Nrm) {
     if (d > uLampR * 1.5) continue;
     float fall = 1.0 - smoothstep(uLampR * 0.12, uLampR * 1.5, d);
     float facing = dot(Nrm, Nrm) > 0.5 ? 0.35 + 0.65 * abs(dot(Nrm, dv / max(d, 0.001))) : 1.0;
-    acc += vec3(1.0, 0.72, 0.4) * Lm.w * fall * fall * facing * omniShadow(uShL[i], float(MAXG + i), P, Nrm);
+    float visible = omniShadow(uShL[i], float(MAXG + i), P, Nrm);
+    // Soften the half-lit edge of the penumbra. A fully occluded
+    // fragment must stay black, including behind a shut door.
+    acc += vec3(1.,.72,.4)*Lm.w*fall*fall*facing*sqrt(visible);
   }
   return acc + roadLight(P, Nrm) + headLight(P, Nrm);
 }
@@ -362,12 +385,14 @@ float waveHeight(vec2 p, float t) {
 
 const WORLD_VERT = /* glsl */ `
 attribute vec4 data;
+varying vec3 vLocal;
 varying vec3 vWorld;
 varying vec3 vBary;
 varying float vKind;
 varying float vWave;
 ${WAVE_GLSL}
 void main() {
+  vLocal = position;
   vec4 wp = modelMatrix * vec4(position, 1.0);
   int kd = int(floor(data.w * 255.0 + 0.5));
   float h = 0.0;
@@ -383,6 +408,9 @@ void main() {
 const WORLD_FRAG = /* glsl */ `
 ${PULSE_GLSL}
 ${EDGE_GLSL}
+${SURFACE_GLSL}
+uniform sampler2D uLake;
+uniform vec4 uLakeView;
 uniform vec4 uDisc[${DISC_SLOTS}]; // contact shade: x, z, cos, sin (game/groundShade.js)
 uniform vec4 uDiscR[${DISC_SLOTS}]; // ...half-axes and strength (0 = the slot is free)
 #ifdef SELF_LIT
@@ -417,6 +445,7 @@ void main() {
   float camD = length(toCam);
   if (dot(Nrm, toCam) < 0.0) Nrm = -Nrm;
   int k = int(vKind + 0.5); // (an interpolated constant can land a hair under the integer)
+  if (uLakeView.x < 0. && (k == 10 || vWorld.y < uLakeView.y - .015)) discard;
   // chain-link (kind 50): the diamonds are cut out of the panel here; what's left is wire. Finer than a pixel,
   // it breaks up into grain instead of shimmering
   float wire = 0.0;
@@ -446,6 +475,21 @@ void main() {
     dayC=mix(DC[0]*vec3(.87,.9,.9),dayC,worn);
   }
 
+  if (k == 57) { base = KC[1]; dayC = vec3(.68,.65,.56); }
+  vec3 V = toCam / max(camD,.0001);
+  vec2 uv = planeUV(vLocal);
+  float gloss = finishGloss(k);
+  float detail = uDetail * (1. - smoothstep(25., 68., camD));
+  dayC = weather(dayC, uv, k, detail, gloss);
+  // Very small capillary waves, on top of the travelling rings made by footsteps.
+  // Only tilt the reflected sky. Echo and gameplay keep the geometric normal.
+  vec3 waterN = Nrm;
+  if (k == 10 && detail > .001) {
+    vec2 w = vWorld.xz, drift = vec2(.021, -.034)*uTime;
+    vec2 chop = textureLod(uPrint,w*vec2(.21,.57)+drift,1.).rb
+              + textureLod(uPrint,w.yx*vec2(.32,.08)-drift*.71,1.).br - 1.;
+    waterN = normalize(Nrm + vec3(chop.x,0.,chop.y)*vec3(.105,0.,.17)*detail);
+  }
   // contact shade: where a solid thing meets the meadow, the grass and the earth go dark under it
   float shade = 0.0;
   if (k == 0 || (k >= 54 && k <= 56)) {
@@ -472,7 +516,7 @@ void main() {
 
   float edge = wire > 0.0 ? 0.85 : edgeFactor(vBary, k == 0 ? 0.75 : 1.0);
   float distEdge = 1.0 - smoothstep(14.0, 90.0, camD) * 0.82;
-  float grazing = smoothstep(0.02, 0.25, abs(dot(Nrm, toCam / camD)));
+  float grazing = smoothstep(0.02, 0.25, abs(dot(Nrm, V)));
   edge *= distEdge * mix(0.3, 1.0, grazing);
   // scanned, not drawn: lines break into grainy dashes
   float dash = hash13(floor(vWorld * 9.0));
@@ -499,7 +543,19 @@ void main() {
   // in the morning: you can see where you are. (alpha tells the post pass to leave these colours alone)
   vec3 near = lamp * vec3(1.0, 1.2, 1.55) + glow; // the lamp's bulb, a little less orange than its pool
   float nat = clamp(max(near.r, max(near.g, near.b)) * 1.4, 0.0, 1.0);
-  vec3 seen = dayC * near * (0.78 + 0.3 * st) * (wire > 0.0 ? 0.75 : 1.3); // (thin wire takes less of the light)
+  float fresnel = pow(1. - clamp(dot(V,waterN),0.,1.), 4.);
+  vec3 seen = dayC * near * (.98 + .04 * st) * (wire > 0.0 ? 0.75 : 1.3);
+  if (nat > .001 && detail > .001 && (gloss > .0 || k == 10)) {
+    // Glints take their colour and their visibility from the shadowed light.
+    vec3 r = reflect(-V, waterN);
+    float glint = 0.;
+    for (int i=0; i<MAXG; ++i) {
+      if (uGlow[i].w <= .001) continue;
+      vec3 l = uGlow[i].xyz - vWorld;
+      glint += pow(max(dot(r,l/max(.001,length(l))),0.), 18.) * min(1.,uGlow[i].w);
+    }
+    seen += near * detail * (k == 10 ? .92 : gloss) * (.28*fresnel+.55*glint);
+  }
   if (k == 10) seen *= 0.75 + 0.5 * face; // water still moves
   col = mix(col, seen + col * 0.35, nat);
 
@@ -544,11 +600,41 @@ void main() {
     float milk = uFog * uMorning; // (2.1s: white mornings — the victory dawn stays clear and golden)
     // (4.0) a low sun is a golden one; the milk takes less of it, so the trees' shadows read through the fog
     vec3 warm = mix(vec3(1.0, 0.8, 0.62), vec3(1.0, 0.93, 0.82), uMorning * smoothstep(0.12, 0.5, uSun.y));
-    vec3 day = dbase * (mix(0.36, 0.5, uMorning) * sky + 1.05 * sunL * warm * (1.0 - milk * 0.45)) * (0.8 + 0.3 * st);
-    day = mix(day, vec3(dot(day, vec3(0.333))), milk * 0.42); // what colour the day had, drowns
-    day += edge * dbase * 0.1;
-    vec3 fogC = mix(mix(vec3(0.62, 0.52, 0.5), vec3(0.72, 0.76, 0.78), uMorning), vec3(0.74, 0.76, 0.78), milk);
-    float fog = 1.0 - exp(-camD * mix(mix(0.016, 0.011, uMorning), 0.05, milk)); // (4.0: 0.058 → 0.05, see post.js rays)
+    float facingSun = clamp(dot(-V, uSun), 0., 1.);
+    warm *= vec3(1.1,.94,.79);
+    // Skylight from above, dim ochre bounce from below. Keep the low sun
+    // independent of the fill so objects in shade still have a silhouette.
+    vec3 ambient = mix(vec3(.16,.12,.10),vec3(.33,.48,.64),sky*sky);
+    ambient *= .83 + .17*uMorning;
+    if (k == 2 || k == 55) {
+      sunL += (.13 + .63*pow(facingSun,5.))*sunS;
+      ambient *= .84;
+    }
+    vec3 day = dbase * (ambient + 1.38 * sunL * warm * (1. - milk * .19));
+    day += edge * dbase * .046;
+    vec3 reflected = reflect(-V,waterN);
+    float sunDot = clamp(dot(reflected,uSun),0.,1.);
+    if (gloss > 0.) {
+      day += detail * gloss * (vec3(.32,.49,.63)*(.055+.52*fresnel)*max(0.,reflected.y)
+        + warm * sunS * (.72*pow(sunDot,32.)+1.6*pow(sunDot,160.)));
+    }
+    if (k == 10) {
+      vec3 lakeSky = mix(vec3(.52,.63,.69), vec3(.13,.33,.52),smoothstep(.0,.68,reflected.y));
+      if (uLakeView.x > 0.) {
+        vec2 st = gl_FragCoord.xy*uLakeView.zw;
+        st.x = 1.-st.x;
+        st += waterN.xz * vec2(.09,.15);
+        vec3 reflection = textureLod(uLake,clamp(st,.002,.998),0.).rgb;
+        lakeSky = mix(lakeSky,reflection*vec3(.84,.91,.96),uLakeView.x);
+      }
+      day = mix(day*vec3(.24,.43,.48),lakeSky,.16+.78*fresnel);
+      day += warm*sunS*(.29*pow(sunDot,16.)+1.65*pow(sunDot,325.));
+    }
+    vec3 fogC = mix(vec3(.43,.34,.33),vec3(.36,.47,.54),uMorning);
+    fogC += vec3(.25,.135,.05)*pow(facingSun,4.);
+    float low = exp(-max(vWorld.y-uCam.y,0.)*.095);
+    float fog = 1. - exp(-max(camD-1.6,0.) * mix(.011,.028,milk) * (.56 + .44*low));
+    if (k == 10) fog *= 1. - .82 * uLakeView.x; // reflected trees already include the trip through the mist
     day = mix(day, fogC, fog);
     col = mix(col, day + col * 0.3, uDawn);
   }
@@ -727,7 +813,7 @@ export function createMotes(count = 2600) {
 export function createSky() {
   const geo = new THREE.SphereGeometry(140, 24, 12);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uDawn: shared.uDawn, uSun: shared.uSun, uTime: shared.uTime, uMorning: shared.uMorning, uFog: shared.uFog },
+    uniforms: { ...surfaceUniforms, uDawn: shared.uDawn, uSun: shared.uSun, uTime: shared.uTime, uMorning: shared.uMorning, uFog: shared.uFog },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -741,16 +827,27 @@ export function createSky() {
       uniform float uFog;
       uniform float uTime;
       uniform vec3 uSun;
+      uniform sampler2D uPrint;
+      uniform float uDetail;
       varying vec3 vDir;
       void main() {
-        float h = clamp(vDir.y, -0.2, 1.0);
-        vec3 top = mix(vec3(0.28, 0.42, 0.7), vec3(0.34, 0.54, 0.86), uMorning);
-        vec3 hor = mix(vec3(1.25, 0.72, 0.5), vec3(0.98, 0.9, 0.82), uMorning);
-        vec3 c = mix(hor, top, smoothstep(-0.05, 0.55, h));
-        float sun = pow(max(dot(vDir, uSun), 0.0), 64.0) * 2.5 + pow(max(dot(vDir, uSun), 0.0), 6.0) * 0.4;
-        float milk = uFog * uMorning;
-        c += vec3(1.0, 0.75, 0.5) * sun * (1.0 - milk * 0.8); // the fog eats the sun first (4.0: less — a low sun burns through)
-        c = mix(c, vec3(0.74, 0.76, 0.78), milk * (1.0 - 0.4 * smoothstep(0.0, 0.6, h)));
+        if (uDawn <= 0.) { gl_FragColor = vec4(0.,0.,0.,1.); return; }
+        vec3 ray = normalize(vDir);
+        float h = max(0.,ray.y), mu = clamp(dot(ray,uSun),0.,1.);
+        float milk = uFog*uMorning;
+        vec3 hor = mix(vec3(.52,.34,.32),vec3(.37,.49,.58),uMorning);
+        vec3 top = vec3(.066,.19,.38) + vec3(.07,.08,.08)*milk;
+        vec3 c = mix(hor,top,1.-exp(-3.85*h));
+        float cloud = 0.;
+        if (uDetail > .0) {
+          vec2 uv = ray.xz * vec2(.12,.21) / (.21+h) + vec2(.0016,.0004)*uTime;
+          float n = texture2D(uPrint,uv).r*.68 + texture2D(uPrint,uv*2.7).r*.32;
+          cloud = smoothstep(.41,.70,n)*smoothstep(.0,.18,h)*uDetail;
+          c = mix(c,vec3(.61,.65,.68) + vec3(.36,.17,.02)*pow(mu,9.),cloud*.69);
+        }
+        float sun = .33*pow(mu,6.)+.58*pow(mu,125.)+1.22*pow(mu,1200.)
+          + 3.2*smoothstep(.99984,.99992,mu);
+        c += vec3(1.,.64,.31) * sun * (1.-.53*cloud) * (1.-milk*.23);
         // no stars any more (the author asked, 2.1o): once the day is gone the sky is simply black —
         // the only light up there is the one you make yourself
         gl_FragColor = vec4(c * uDawn, 1.0);
