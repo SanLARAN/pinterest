@@ -29,3 +29,15 @@ test('forest canopy has quiet gaps, stereo motion and no bright noise floor or l
     assert.ok(Math.abs(data[0]-data.at(-1))<.012);
   }
 });
+
+test('only a successful starter pull skips the sputter, for flags and stroke strengths', async () => {
+  const { AudioEngine } = await import('../src/audio/audio.js');
+  const pull = strength => {
+    const bursts=[];
+    const rig={ready:true,now:0,_panner:()=>({connect(){}}),_noiseBurst:(t,args)=>bursts.push(args)};
+    AudioEngine.prototype.cordPull.call(rig,0,0,0,strength);
+    return bursts.filter(b=>b.type==='lowpass').length;
+  };
+  for (const miss of [undefined,false,.6]) assert.equal(pull(miss),4);
+  for (const hit of [true,1]) assert.equal(pull(hit),0);
+});

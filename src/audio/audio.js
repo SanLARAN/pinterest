@@ -3286,8 +3286,11 @@ export class AudioEngine {
     return { stop() { try { r.stop(); } catch { /* */ } } };
   }
 
-  cordPull(x, y, z, ok = false) {
+  // A pull can be sent as a success flag or as a numeric stroke strength.
+  // Only a full stroke catches. A partial pull must still play the sputter.
+  cordPull(x, y, z, k = 0.6) {
     if (!this.ready) return;
+    const ok = k === true || (typeof k === 'number' && k >= 1);
     const t = this.now;
     const pn = this._panner(x, y, z, 2.5, 1.1);
     pn.connect(this.sfx);
