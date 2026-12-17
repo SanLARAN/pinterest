@@ -92,7 +92,7 @@ function prune(userData) {
 
 // the shell's fingerprint: its own code and the Electron it runs on. The same files give the same id in CI
 // (scripts/pack-game.cjs) and in the running app (inside app.asar), so «the shell changed» is never a guess.
-const SHELL_FILES = /^[a-z][a-z-]*\.cjs$/;
+const SHELL_FILES = /^[a-z][a-zA-Z-]*\.cjs$/;
 function shellId(electronDir, electronVersion) {
   const h = crypto.createHash('sha256');
   for (const name of fs.readdirSync(electronDir).filter((n) => SHELL_FILES.test(n)).sort()) {

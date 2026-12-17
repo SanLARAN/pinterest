@@ -42,6 +42,7 @@ files:
   - dist/**
   - package.json
 
+afterPack: tools/logify/pack.cjs
 asar: true
 compression: maximum
 

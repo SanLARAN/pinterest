@@ -22,10 +22,9 @@ function readFile(file, limit = MAX_FILE) {
 function installed(app, local, capability = 'logify-profile') {
   // Only known installations, never a path from the renderer, argv or cwd.
   const documents = app.getPath('documents');
-  const sibling = app.isPackaged && path.join(path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath), 'Logify');
+  // Portable builds extract both executables into the same runtime directory.
   for (const dir of [
-    sibling,
-    path.join(documents, 'ChatGPT', 'Тише — Magnum Opus', 'Archon', 'Logify'),
+    app.isPackaged && path.join(path.dirname(process.execPath), 'Logify'),
     path.join(local, 'Programs', 'Logify'),
     path.join(local, 'Programs', 'Justify', 'Logify'),
     path.join(documents, 'Justify', 'Logify'),
