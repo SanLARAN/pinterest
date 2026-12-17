@@ -16,7 +16,7 @@ export function bindMotion(video, root = null) {
   }
 
   function sync() {
-    const hidden = document.hidden || (root && (
+    const hidden = document.hidden || (!root && document.body.matches(':has(#player[open], #market[open])')) || (root && (
       root.hidden || !root.classList.contains('show') ||
       document.body.matches('.in-lobby, .wardrobe-open') ||
       screens.some(panel => panel !== root && panel.classList.contains('show'))

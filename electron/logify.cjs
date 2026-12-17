@@ -19,20 +19,25 @@ function readFile(file, limit = MAX_FILE) {
   return fs.readFileSync(file);
 }
 
-function installed(app, local) {
+function installed(app, local, capability = 'logify-profile') {
   // Only known installations, never a path from the renderer, argv or cwd.
+  const documents = app.getPath('documents');
+  const sibling = app.isPackaged && path.join(path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath), 'Logify');
   for (const dir of [
+    sibling,
+    path.join(documents, 'ChatGPT', 'Тише — Magnum Opus', 'Archon', 'Logify'),
     path.join(local, 'Programs', 'Logify'),
     path.join(local, 'Programs', 'Justify', 'Logify'),
-    path.join(app.getPath('documents'), 'Justify', 'Logify'),
+    path.join(documents, 'Justify', 'Logify'),
   ]) {
+    if (!dir) continue;
     try {
       const exe = path.join(dir, 'Logify.exe');
       if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(exe).isFile()) continue;
       const project = path.join(dir, 'resources', 'app');
       const meta = JSON.parse(readFile(path.join(project, 'package.json'), 64 * 1024));
       if (meta.name !== 'logify' || meta.main !== 'index.js') continue;
-      if (readFile(path.join(project, 'index.js'), 1024 * 1024).includes('logify-profile')) return exe;
+      if (readFile(path.join(project, 'index.js'), 1024 * 1024).includes(capability)) return exe;
     } catch { /* missing, incompatible, or still installing */ }
   }
   return null;
@@ -68,7 +73,7 @@ function profile(user) {
   return { id: user.id, name: label(user.name) || handle || 'Logify', handle, photo: portrait(user.photo) };
 }
 
-function unseal(request, reply, now) {
+function openEnvelope(request, reply, now, kind) {
   const decode = (value, size) => {
     if (typeof value !== 'string') throw Error('invalid');
     const bytes = Buffer.from(value, 'base64');
@@ -79,10 +84,10 @@ function unseal(request, reply, now) {
   const cipher = crypto.createDecipheriv('aes-256-gcm', key, decode(reply.iv, 12));
   cipher.setAuthTag(decode(reply.tag, 16));
   const payload = JSON.parse(Buffer.concat([cipher.update(decode(reply.body)), cipher.final()]));
-  if (payload.kind !== 'profile' || payload.nonce !== request.nonce ||
+  if (payload.kind !== kind || payload.nonce !== request.nonce ||
       !Number.isSafeInteger(payload.expiresAt) || payload.expiresAt <= now ||
       payload.expiresAt > now + 60000) throw Error('invalid');
-  return profile(payload.user);
+  return payload;
 }
 
 function createLogify({ app, safeStorage, platform = process.platform,
@@ -121,7 +126,7 @@ function createLogify({ app, safeStorage, platform = process.platform,
     try {
       reply = JSON.parse(readFile(req.reply));
       if (reply.error) return finish(reply.error === 'denied' ? 'denied' : 'unavailable');
-      next = unseal(req, reply, now());
+      next = profile(openEnvelope(req, reply, now(), 'profile').user);
     } catch (e) {
       if (e.code !== 'ENOENT') finish('invalid');
       return;
@@ -190,4 +195,4 @@ function createLogify({ app, safeStorage, platform = process.platform,
   return { action, dispose() { disposed = true; finish(); user = null; } };
 }
 
-module.exports = { createLogify };
+module.exports = { createLogify, installed, openEnvelope, readFile };

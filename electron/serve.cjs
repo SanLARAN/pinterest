@@ -54,6 +54,7 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
   '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.map': 'application/json; charset=utf-8',

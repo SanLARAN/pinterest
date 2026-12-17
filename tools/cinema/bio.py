@@ -5,6 +5,9 @@ Use 'save' instead of 'all 0 143' to bake the animation curves into a .blend fil
 import os
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'base.py'),encoding='utf-8-sig').read(),'base.py','exec'))
 sc.render.resolution_y=W//2
+if job=='Matte':
+    sc.render.film_transparent=True
+    sc.render.image_settings.color_mode='RGBA'
 sky.inputs[1].default_value=.006
 cy.sample_clamp_direct=38
 cy.sample_clamp_indirect=7

@@ -5,6 +5,7 @@ import {wallet,applyWallet,setPurchaseBackend} from '../game/wallet.js';
 import {rewardRows,removeReward,recoverAbandonedRewards,pendingRewards} from './rewards.js';
 import {createCloudClient,authRedirect,hasStoredSession,isAuthReturn,readAuthProviders,SUPABASE_URL} from './client.js';
 import {BANNER_BUCKET,BANNER_MAX,BANNER_EXT,bannerKind} from './banner.js';
+import {connectLogify} from './logify.js';
 import {cleanListening,listeningKey,LISTEN_POLL,LISTEN_MIN,LISTEN_STALE} from './listening.js';
 const emptySocial=()=>({friends:[],requests:[],invites:[],blocked:[]});
 const err=e=>e instanceof Error?e:Object.assign(new Error(e?.message||'cloud_error'),{code:e?.code,status:e?.status});
@@ -33,7 +34,7 @@ export class CloudController {
    const sub=client.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'){this.recovery=true;this.emit();}
     // Supabase auth callbacks hold the SDK's storage lock: don't await another SDK call inside one.
-    setTimeout(()=>{if(!this.disposed)this.sessionChanged(session).catch(e=>this.failed(e));},0);
+    setTimeout(()=>{if(!this.disposed&&this.client===client)this.sessionChanged(session).catch(e=>this.failed(e));},0);
    });this.authSubscription=sub.data?.subscription;
    const{data,error}=await client.auth.getSession();if(error)throw err(error);await this.sessionChanged(data.session);return client;
   })();try{return await this.creating;}finally{this.creating=null;}
@@ -127,6 +128,27 @@ export class CloudController {
    this.acceptWallet(r.snapshot.wallet);removeReward(owner,row.nonce);
   }}catch(e){this.failed(e);throw e;}finally{if(epoch===this.epoch){this.rewardsBusy=false;this.emit();}}
  }
+ cancelLogify(){this.logifyRequest?.abort();}
+ async logifyLogin(showCode=()=>{}){
+  if(!this.canApply())throw Error('leave_room');
+  if(this.user||this.recovery||this.logifyRequest||this.disposed)throw Error('stale_session');
+  const request=this.logifyRequest=new AbortController();
+  try{
+   const base=await (this.creating||this.ensure()),epoch=this.epoch;
+   if(request.signal.aborted)throw Error('logify_cancelled');
+   if(!this.canApply()||this.user||this.recovery||this.disposed)throw Error('stale_session');
+   const session=await connectLogify({desk:this.desktopAuth,auth:base.auth,makeClient:this.clientFactory,signal:request.signal,showCode,
+    expired:()=>{if(this.logifyAccount?.session===session)this.endLogify().catch(()=>{});}});
+   if(this.disposed||this.epoch!==epoch||request.signal.aborted||!this.canApply()||this.user||this.recovery){session.close();throw Error('stale_session');}
+   this.logifyAccount={base,session};this.client=session.client;this.logifyRequest=null;
+   await this.sessionChanged({user:session.user});
+  }finally{if(this.logifyRequest===request)this.logifyRequest=null;}
+ }
+ async endLogify(){
+  const{base,session}=this.logifyAccount;
+  this.stopChannel();session.close();this.client=base;this.logifyAccount=null;
+  await this.sessionChanged(null);
+ }
  async googleLogin(){
   if(!this.canApply())throw new Error('leave_room');const c=await this.ensure();if(this.user)return;
   const epoch=this.epoch,info=await this.providers();if(epoch!==this.epoch)throw new Error('stale_session');
@@ -155,6 +177,7 @@ export class CloudController {
  }
  async logout(){
   if(!this.canApply())throw new Error('leave_room');this.flush().catch(()=>{});this.flushRewards().catch(()=>{});this.heartbeat('offline').catch(()=>{});
+  this.cancelLogify();if(this.logifyAccount)return this.endLogify();
   const c=await this.ensure();const{error}=await c.auth.signOut({scope:'local'});
   // auth-js removes the LOCAL session even when server revocation is offline. Do not restore it.
   if(error){const{data}=await c.auth.getSession();if(data?.session)throw err(error);}
@@ -214,6 +237,6 @@ export class CloudController {
   if(ids.length)for(const event of['INSERT','UPDATE'])ch=ch.on('postgres_changes',{event,schema:'public',table:'hush_presence',filter:`user_id=in.(${ids.join(',')})`},presence);
   this.channel=ch;ch.subscribe();
  }
- destroy(){this.disposed=true;this.epoch++;this.unsubscribe();this.authSubscription?.unsubscribe();this.stopChannel();for(const key of['listenTimer','timer','safeTimer','saveTimer','rewardTimer','retryTimer','presenceTimer','refreshTimer','socialTimer']){clearTimeout(this[key]);clearInterval(this[key]);}if(typeof window!=='undefined'){window.removeEventListener('online',this.online);window.removeEventListener('focus',this.focus);}if(typeof document!=='undefined')document.removeEventListener('visibilitychange',this.focus);setPurchaseBackend(null);this.listeners.clear();}
+ destroy(){this.cancelLogify();this.logifyAccount?.session.close();this.disposed=true;this.epoch++;this.unsubscribe();this.authSubscription?.unsubscribe();this.stopChannel();for(const key of['listenTimer','timer','safeTimer','saveTimer','rewardTimer','retryTimer','presenceTimer','refreshTimer','socialTimer']){clearTimeout(this[key]);clearInterval(this[key]);}if(typeof window!=='undefined'){window.removeEventListener('online',this.online);window.removeEventListener('focus',this.focus);}if(typeof document!=='undefined')document.removeEventListener('visibilitychange',this.focus);setPurchaseBackend(null);this.listeners.clear();}
  get pending(){return pendingRewards();}
 }

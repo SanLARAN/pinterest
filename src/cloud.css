@@ -113,3 +113,11 @@
 @media (max-height: 470px) {
   #menu #btnAccount { gap: 3px; }
 }
+.account-panel .logify-login {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  width: 100%; min-height: 46px; margin-bottom: 8px;
+  color: #daeee7; background: #19322e; border: 1px solid #618e80;
+}
+.account-panel .logify-login b { font: italic 800 21px Georgia, serif; }
+.logify-check { text-align: center; padding: 18px 10px; }
+.logify-check strong { display: block; margin: 22px 0; font: bold 28px monospace; letter-spacing: .22em; color: #b6e3d3; }

@@ -21,8 +21,8 @@
     </div>
   </header>
   <aside class="dock glass" aria-label="Archon">
-    <button id="store" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3ZM8 10V7a4 4 0 0 1 8 0v3"/></svg><span data-t="lnStore"></span></button>
-    <button id="library" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z"/></svg><span data-t="lnLibrary"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 16 12 9 19"/></svg></button>
+    <button id="store" data-label="lnStore" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3ZM8 10V7a4 4 0 0 1 8 0v3"/></svg><span data-t="lnStore"></span></button>
+    <button id="library" data-label="lnLibrary" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z"/></svg><span data-t="lnLibrary"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 16 12 9 19"/></svg></button>
     <div class="rail">
       <button id="hush" aria-current="true"><img src="./archon/morph.webp" alt="">HUSH</button>
       <div id="railGames"></div>
@@ -40,7 +40,7 @@
   <main>
     <section class="feature">
       <div class="hero">
-        <h1 aria-label="HUSH · BIO HAZARD"><video id="sign" muted playsinline loop preload="none" poster="./archon/bio.webp" src="./archon/bio.mp4" aria-hidden="true"></video></h1>
+        <h1 aria-label="HUSH · BIO HAZARD"><video id="sign" muted playsinline loop preload="none" poster="./archon/sign.webp" src="./archon/sign.webm" aria-hidden="true"></video></h1>
         <div class="actions">
           <button id="lnPlay" class="hush-lamp"><canvas width="700" height="200" aria-hidden="true"></canvas><span class="ln-play-fill"></span><span class="lamp-text" id="lnPlayText"></span></button>
           <button id="settings" data-label="lnTabSettings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M10 2h4l.7 2.8 2 .98 2.9-.76 2 3.55-2 2.17v2.55l2 2.15-2 3.55-2.9-.76-2 .98L14 22h-4l-.7-2.8-2-.98-2.9.76-2-3.55 2-2.15v-2.55l-2-2.17 2-3.55 2.9.76 2-.98ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/></svg></button>
@@ -57,34 +57,89 @@
         </div>
     </section>
     <section class="updates" id="patches">
-      <div class="heading"><h2 data-t="lnUpdates"></h2><div class="jump"><label for="jump" data-t="lnGoVersion"></label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 12 15 18 9"/></svg><select id="jump"></select></div></div>
+      <div class="heading"><h2 data-t="lnUpdates"></h2><button id="jump" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.2 7M3 5v6h6M12 7v5l3 2"/></svg><span data-t="lnGoVersion"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 12 15 18 9"/></svg></button></div>
       <div id="cards"></div>
     </section>
   </main>
   <dialog id="market" aria-labelledby="marketTitle">
-    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button><h2 data-t="lnStore" id="marketTitle"></h2>
-    <nav class="categories">
-      <button aria-pressed="true" data-group="titles" data-t="lnGames"></button>
-      <button aria-pressed="false" data-group="apps" data-t="lnMore"></button>
-    </nav>
-    <section id="titles">
-      <div class="gameArt"><img src="./archon/bio.webp" alt="HUSH · BIO HAZARD"></div>
-      <div class="appRow"><div><strong>HUSH</strong><small data-t="lnGenre"></small></div>
-      <button class="hush-lamp" id="storePlay"><canvas width="700" height="200" aria-hidden="true"></canvas><span class="lamp-text" data-t="lnPlay"></span></button></div>
-    </section>
-    <section id="apps" hidden>
-      <div class="appRow"><img src="./archon/webify.ico" alt="">
-        <div><strong>Webify</strong><small data-t="lnWebify"></small></div>
-        <button class="get" data-product="webify" data-t="lnGet"></button>
-      </div>
-      <div class="appRow"><img src="./archon/justify.png" alt="">
-        <div><strong>Justify</strong><small data-t="lnJustify"></small></div>
-        <button class="get" data-product="justify" data-t="lnGet"></button>
-      </div>
-      <p data-t="lnManual"></p>
-      <button id="linkApp" class="ln-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19M12 5V19"/></svg><span data-t="lnLocalApp"></span></button>
-    </section>
-    <p id="storeNote" role="status"></p>
+    <div class="bar marketBar">
+      <button class="dismiss" data-label="lnBackHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+      <h2 id="marketTitle" data-t="lnStore"></h2>
+      <nav class="categories">
+        <button aria-pressed="true" data-group="titles" data-t="lnGames"></button>
+        <button aria-pressed="false" data-group="apps" data-t="lnMore"></button>
+      </nav>
+      <div class="win">
+      <button data-win="min" data-label="lnMin"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M5 12H19"/></svg></button>
+      <button data-win="max" data-label="lnMax"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M5 5H19V19H5Z"/></svg></button>
+      <button data-win="close" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button>
+    </div>
+    </div>
+    <div class="catalog">
+      <section id="titles">
+        <div class="gameBillboard">
+          <div>
+            <img class="shopLogo" src="./archon/sign.webp" alt="HUSH · BIO HAZARD">
+            <strong data-t="lnGenre"></strong>
+            <p data-t="lnPitch"></p>
+            <div class="storeActions">
+              <button class="hush-lamp" id="storePlay"><canvas width="700" height="200" aria-hidden="true"></canvas><span class="lamp-text" data-t="lnPlay"></span></button>
+              <button class="watch" data-film="trailer"><span data-t="lnTrailer"></span><time>0:54</time></button>
+            </div>
+          </div>
+        </div>
+        <div class="shopFilms"><h3 data-t="lnForms"></h3><div id="shopClips"></div></div>
+      </section>
+      <section id="apps" hidden>
+        <div class="productGrid">
+        <article class="product webify" id="webify">
+          <img width="96" height="96" src="./archon/webify.ico" alt="">
+          <small data-t="lnWebify"></small>
+          <h3>Webify</h3>
+          <p data-t="lnAboutWebify"></p>
+          <div class="transfer">
+            <progress hidden max="1" value="0" aria-label="Webify"></progress>
+            <span role="status"></span>
+          </div>
+          <div class="productActions">
+            <button class="get" data-product="webify"></button>
+            <button class="ln-link run" hidden data-t="lnRun"></button>
+          </div>
+        </article>
+        <article class="product justify" id="justify">
+          <img width="96" height="96" src="./archon/justify.png" alt="">
+          <small data-t="lnJustify"></small>
+          <h3>Justify</h3>
+          <p data-t="lnAboutJustify"></p>
+          <div class="transfer">
+            <progress hidden max="1" value="0" aria-label="Justify"></progress>
+            <span role="status"></span>
+          </div>
+          <div class="productActions">
+            <button class="get" data-product="justify"></button>
+            <button class="ln-link run" hidden data-t="lnRun"></button>
+          </div>
+        </article>
+        </div>
+        <footer><p data-t="lnManual"></p>
+          <button id="linkApp" class="ln-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19M12 5V19"/></svg><span data-t="lnLocalApp"></span></button>
+        </footer>
+        <p id="storeNote" role="status"></p>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="player" aria-labelledby="filmTitle">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button>
+    <h2 id="filmTitle"></h2>
+    <video id="film" playsinline controls preload="none"></video>
+    <p id="filmError" role="status" hidden data-t="lnFilmError"></p>
+  </dialog>
+  <dialog id="versions" aria-labelledby="versionTitle">
+    <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button>
+    <h2 id="versionTitle" data-t="lnGoVersion"></h2>
+    <input autofocus type="search" autocomplete="off" id="findVersion" data-label="lnFindVersion">
+    <div id="versionList"></div>
+    <p id="noVersion" role="status" hidden data-t="lnNoVersion"></p>
   </dialog>
   <dialog id="friendSheet" aria-labelledby="friendTitle">
     <button class="dismiss" data-label="lnClose"><svg viewBox="0 0 24 24" aria-hidden="true" ><path d="M6 6 18 18M6 18 18 6"/></svg></button><h2 id="friendTitle"></h2><p id="friendMeta"></p>

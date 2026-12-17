@@ -7,6 +7,9 @@ import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/cyrillic-700.css';
 import '@fontsource/jetbrains-mono/latin-700.css';
 import './launcher.css';
+import './showcase.css';
+import { bioStory, easeWheel, setupPlayer, updateShowcase } from './showcase.js';
+import { mountDownloads } from './downloads.js';
 import { t, setLang, getLang } from '../core/i18n.js';
 import { refreshScope } from '../core/persistence.js';
 import { settings, saveSettings, reloadStorageState } from '../core/storage.js';
@@ -52,6 +55,7 @@ function applyWords() {
   syncMotion();
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-checked', String(b.dataset.lang === getLang()));
   renderNews();
+  updateProducts(installed);
   renderInfo();
   if (last) render(last);
 }
@@ -62,6 +66,7 @@ function renderNews() {
   const records = NEWS.map(n => ({...n, ...(n[lang] || n.ru)}));
   const articles = records.map((n,i) => {
     const date=esc((n.date||'').split('-').reverse().join('.'));
+    if (n.v === '5.0n') return bioStory(i,n,date,esc);
     const items = n.items.map(item => '<li>'+esc(item)+'</li>').join('');
     return `<article id="release-${i}" class="story${n.major?' lead':''}">
       <header>${n.major ? '<img alt="" src="./archon/'+esc(n.art||'banner')+'.webp">' : ''}
@@ -71,14 +76,11 @@ function renderNews() {
       </header><ul>${items}</ul></article>`;
   }).join('');
   $('cards').innerHTML = articles;
-  $('jump').replaceChildren(new Option(t('lnGoVersion'),''),...records.map((n,i)=>new Option(n.v+'  ·  '+n.title,i)));
+  updateShowcase(records);
   // Both entry points show the same continuous chronology.
   $('lnNewsList').innerHTML=articles.replaceAll('id="release-','id="modal-release-');
 }
-$('jump').onchange=e=>{
-  if (e.target.value) $('release-'+e.target.value).scrollIntoView({block:'start'});
-  e.target.value='';
-};
+
 
 // ---------------------------------------------------------------- the state: ИГРАТЬ and the line under it
 function clock(ms) {
@@ -144,8 +146,11 @@ function renderInfo() {
 
 async function start() {
   applyWords();
-  document.querySelector('.win').hidden = !api;
+  setupPlayer();
+  easeWheel(document.querySelector('main'));
+  for (const win of document.querySelectorAll('.win')) win.hidden = !api;
   $('quickAdd').hidden = $('linkApp').hidden = !api?.library;
+  document.querySelector('#apps [data-t="lnManual"]').hidden = !api?.store;
   document.querySelector('.social').hidden = !api?.logify && !api?.friends;
   $('friends').hidden = !api?.friends;
   if (api?.library) void library();
@@ -399,7 +404,7 @@ async function library(action='list', id) {
   installed=result.games;
   $('games').replaceChildren();
   $('railGames').replaceChildren();
-  updateProducts();
+  updateProducts(installed);
   if (error && !$('shelf').open && !$('market').open) $('shelf').showModal();
   if ($('market').open) $('storeNote').textContent=error ? $('libraryNote').textContent : '';
   for (const game of result.games) {
@@ -434,7 +439,7 @@ $('friends').onclick=$('inbox').onclick=$('showRoster').onclick=async()=>{
   if (r?.waiting) { waitingToPlay=true; if (last) render(last); }
 };
 $('store').onclick=()=>{
-  updateProducts();
+  updateProducts(installed);
   $('storeNote').textContent='';
   $('market').showModal();
 };
@@ -448,24 +453,10 @@ for (const tab of document.querySelectorAll('[data-group]')) tab.onclick=()=>{
     b.setAttribute('aria-pressed',String(tab===b));
     $(b.dataset.group).hidden=tab!==b;
   }
+  document.querySelector('.catalog').scrollTop=0;
   $('storeNote').textContent='';
 };
-function updateProducts() {
-  for (const b of document.querySelectorAll('[data-product]')) {
-    const product=b.dataset.product;
-    const game=installed.find(g=>g.name.toLowerCase()===product);
-    b.textContent=t(game?'lnRun':'lnGet');
-    b.onclick=async()=>{
-      if (game) return library('play',game.id);
-      if (api?.open) {
-        if (!await api.open(product)) $('storeNote').textContent=t('lnOpenError');
-        return;
-      }
-      const repo=product==='webify'?'Webify':'Justify';
-      window.open('https://github.com/SanLARAN/'+repo+'/releases/latest','_blank','noopener,noreferrer');
-    };
-  }
-}
+const updateProducts = mountDownloads(api, id => library('play',id));
 
 // The anchor covers the first paint. A slow or offline updater cannot block Play.
 const boot=$('boot');

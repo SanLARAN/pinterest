@@ -26,6 +26,8 @@ files:
   - electron/update.cjs
   - electron/oauth.cjs
   - electron/logify.cjs
+  - electron/gameLogify.cjs
+  - electron/store.cjs
   - electron/library.cjs
   - electron/preload.cjs
   - electron/preload-launcher.cjs

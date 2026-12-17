@@ -93,7 +93,7 @@ test('only the launcher page may use the bridge, and its film is served as video
   assert.ok(isLauncherPage('http://localhost:5173/launcher.html', 'http://localhost:5173/'));
 });
 
-test('Archon restricts store links and keeps the Friends destination through updates and Play Now', async () => {
+test('Archon restricts native store calls and keeps the Friends destination through updates and Play Now', async () => {
   const source = name => fs.readFileSync(new URL('../electron/' + name, import.meta.url), 'utf8');
   for (const dev of ['', 'http://localhost:5173']) {
     const handlers = {}, windows = [], external = [], noop = () => {};
@@ -129,6 +129,8 @@ test('Archon restricts store links and keeps the Friends destination through upd
       electron, 'node:path': path, 'node:fs': { mkdirSync: noop, existsSync: () => true, readFileSync: () => '{}' },
       './serve.cjs': { isLauncherPage }, './content.cjs': { shellId: noop },
       './logify.cjs': { createLogify: noop }, './library.cjs': { createLibrary: noop },
+      './store.cjs': { createStore: () => ({ action: (cmd, id) => [cmd, id] }) },
+      './gameLogify.cjs': { wireGameLogify: noop },
       './updater.cjs': { Updater: class {
         constructor({ emit }) { update = this; this.emit = emit; this.state = { phase: 'downloading' }; }
         check() {}
@@ -144,19 +146,16 @@ test('Archon restricts store links and keeps the Friends destination through upd
     const sender = windows[0].webContents;
     event = { sender, senderFrame: { ...sender.mainFrame } };
     assert.equal(api.friends(), null, 'reject a subframe even with the launcher URL');
+    assert.equal(api.store('download', 'webify'), null);
     assert.equal(await api.open('webify'), false);
     event.senderFrame = sender.mainFrame;
     for (const invalid of ['https://invalid.example', 'justify/../Webify', ['webify'], 'Webify']) {
       assert.equal(await api.open(invalid), false);
     }
-    assert.equal(await api.open('webify'), true);
-    assert.equal(await api.open('justify'), true);
-    assert.deepEqual(external, [
-      'https://github.com/SanLARAN/Webify/releases/latest',
-      'https://github.com/SanLARAN/Justify/releases/latest',
-    ]);
-    electron.shell.openExternal = async () => { throw Error('browser unavailable'); };
+    assert.equal(await api.open('webify'), false);
     assert.equal(await api.open('justify'), false);
+    assert.deepEqual(external, []);
+    assert.deepEqual(await api.store('download', 'justify', 'ignore'), ['download', 'justify']);
     assert.equal(api.friends('https://invalid.example').waiting, true);
     assert.equal(windows.length, 1);
     if (dev) api.play(true);

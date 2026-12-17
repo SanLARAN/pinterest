@@ -7,7 +7,7 @@
 #menu .stations i{width:7px;height:7px;display:inline-block;background:var(--red);margin-right:12px;box-shadow:0 0 12px var(--red)}
 #menu .dossier .title-block{isolation:auto;--sign-width:min(var(--mw),46vh)}
 #menu #titleText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
-#menu #bioSign{display:block;width:var(--sign-width);height:auto;aspect-ratio:2;margin-left:calc(-.067 * var(--sign-width));mix-blend-mode:screen;pointer-events:none}
+#menu #bioSign{display:block;width:var(--sign-width);height:auto;aspect-ratio:2;margin-left:calc(-.067 * var(--sign-width));filter:drop-shadow(0 5px 9px #02070996);pointer-events:none}
 #menu .tagline{font-size:clamp(11px,1vw,14px);margin-top:2px;color:var(--ash);letter-spacing:.34em}
 #menu .menu-main{width:var(--mw);max-width:89vw;margin:2.5vh 0 0}
 .modeRail,.categories{display:flex;gap:26px;border-bottom:1px solid #ccb59842}

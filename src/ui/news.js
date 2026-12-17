@@ -13,14 +13,16 @@ export const NEWS = [
       'Слушатель чует людей, Ползун бросается вперёд, Крикун замедляет воем. У каждого приёма своя перезарядка. Заполненная иконка означает готовность.',
       'Люди выходят в лес с пустыми руками. В ящиках ищи вспышку, стимулятор или сканер. Нажми E, чтобы забрать предмет, и пробел, чтобы использовать. Место есть только для одного.',
       'Через пять секунд после ремонта генератор снова уязвим. Реши, кто останется у рубильника, а кто пойдёт за припасами.',
-      'В главном меню загорелась вывеска BIO HAZARD. На Windows в Archon можно войти через Logify и добавить в библиотеку другие установленные игры.',
+      'В HUSH на Windows появился быстрый вход. Открой профиль, выбери «Войти через Logify» и подтверди запрос в Logify. Доступ временный.',
+      'В Archon можно посмотреть трейлер и все три превращения. В магазине открой «Прочее», чтобы скачать Webify или Justify. Загрузка продолжится, даже если вернуться на главную.',
     ]},
     en:{title:'BIO HAZARD',items:[
       'In PvP, monsters fall to the ground in pieces and return in another form. Listen for the crack. You have a second and a half before they can attack.',
       'The Listener senses people, the Crawler lunges, and the Howler slows the crew. Each move recharges separately. A full icon means it is ready.',
       'Humans enter the forest empty-handed. Find a flash, stimulant or scanner in a case. Press E to take it and Space to use it. You only have room for one.',
       'Generators are vulnerable five seconds after repair. Decide who stays by the switch and who looks for supplies.',
-      'A BIO HAZARD sign lights up the main menu. On Windows, sign in to Archon with Logify and add installed games to your library.',
+      'HUSH on Windows now supports quick sign-in. Open your profile, choose “Sign in with Logify” and approve the request in Logify. Access is temporary.',
+      'Watch the trailer and all three transformations in Archon. Download Webify or Justify under Other in the store. Downloads keep running when you go back home.',
     ]},
   },
   {

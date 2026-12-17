@@ -32,6 +32,47 @@ function fakeBackend(){
 }
 async function loggedIn(backend,options={}){backend.setUser(backend.users[0]);const c=new CloudController({clientFactory:async()=>backend.client,...options});c.client=backend.client;await c.sessionChanged(session(backend.users[0]));return c;}
 
+test('closing the account panel while auth starts cannot launch a delayed Logify prompt',async()=>{
+ reset();
+ let prompts=0;
+ const cloud=new CloudController({clientFactory:async()=>fakeBackend().client,desktopAuth:{logify:async()=>{prompts++;}}});
+ try{
+  const pending=cloud.logifyLogin();
+  cloud.cancelLogify();
+  await assert.rejects(pending,/logify_cancelled/);
+  assert.equal(prompts,0);
+ }finally{cloud.destroy();}
+});
+
+test('Logify requires Supabase ownership, loads the real account RPC and logs out only in HUSH',async()=>{
+ reset();
+ const backend=fakeBackend(),base=backend.client,owner=backend.users[0];
+ let check=backend.users[1],getAccess,closed=0;
+ base.auth.getUser=async access=>{assert.equal(access,'synthetic');return{data:{user:check}};};
+ base.auth.signOut=async()=>assert.fail('never revoke the provider session');
+ const desktopAuth={async logify(cmd){
+  if(cmd==='cancel'){closed++;return null;}
+  return{owner:owner.id,access:'synthetic',expiresAt:Date.now()+3600000};
+ }};
+ const cloud=new CloudController({desktopAuth,clientFactory:async access=>{
+  if(!access)return base;
+  getAccess=access;
+  return{...base,auth:null};
+ }});
+ try{
+  await assert.rejects(cloud.logifyLogin(),/logify_invalid/);
+  assert.equal(getScope(),'guest');assert.equal(backend.calls.length,0);
+  check=owner;
+  await cloud.logifyLogin();
+  assert.equal(await getAccess(),'synthetic');assert.equal(getScope(),owner.id);
+  assert.ok(backend.calls.some(q=>q.name==='hush_bootstrap'));
+  assert.equal([...localStorage.map.values()].some(value=>value.includes('synthetic')),false);
+  await cloud.logout();
+  assert.equal(cloud.client,base);assert.equal(getScope(),'guest');
+  await assert.rejects(getAccess(),/logify_cancelled/);assert.equal(closed,2);
+ }finally{cloud.destroy();}
+});
+
 test('cloud payload excludes passwords, PCM and hardware settings; scores/art/maps stay bounded',()=>{
  reset();const p=cleanPayload({v:1,settings:{name:'<Nick>',lang:'ru',micCal:{floor:10},micEnabled:true,quality:'high',voiceVol:{private:1},volume:.7,password:'never'},outfit:{head:'screen',screen:{bits:'f'.repeat(192),text:'НЕ ШУМИ'}},atlas:JSON.parse('{"seen":{"__proto__":99,"crawler":2}}'),scores:Array.from({length:100},(_,i)=>({score:i,name:'A'})),tokens:'never',pcm:[1,2]});
  assert.equal(p.outfit.screen.text,'НЕ ШУМИ');assert.equal(p.scores.length,10);assert.equal(p.scores[0].score,99);assert.equal(p.settings.name,'Nick');for(const k of['password','micCal','micEnabled','quality','voiceVol'])assert.equal(k in p.settings,false);assert.equal(Object.hasOwn(p.atlas.seen,'__proto__'),false);assert.equal(p.atlas.seen.crawler,2);assert.equal('tokens'in p,false);assert.throws(()=>cleanPayload({v:2}),/cloud_version/);

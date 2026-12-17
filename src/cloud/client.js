@@ -10,8 +10,9 @@ export function isAuthReturn(){try{return /access_token=|type=recovery|error_des
 export function hasStoredSession(){try{return!!localStorage.getItem(`sb-${PROJECT_REF}-auth-token`)||/access_token=|type=recovery|error_description=/.test(location.hash);}catch{return false;}}
 export async function deadlineFetch(input,init={}){const ctrl=new AbortController(),parent=init.signal,abort=()=>ctrl.abort();if(parent?.aborted)ctrl.abort();else parent?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,10000);try{return await fetch(input,{...init,signal:ctrl.signal});}finally{clearTimeout(timer);parent?.removeEventListener('abort',abort);}}
 export async function readAuthProviders(){const r=await deadlineFetch(SUPABASE_URL+'/auth/v1/settings',{headers:{apikey:SUPABASE_KEY}});if(!r.ok)throw new Error('cloud_offline');return r.json();}
-export async function createCloudClient(){
+export async function createCloudClient(accessToken){
  if(import.meta.env?.DEV&&globalThis.__HUSH_CLOUD_TEST_FACTORY__)return globalThis.__HUSH_CLOUD_TEST_FACTORY__();
  const{createClient}=await import('@supabase/supabase-js');
+ if(accessToken)return createClient(SUPABASE_URL,SUPABASE_KEY,{accessToken,global:{fetch:deadlineFetch},realtime:{params:{eventsPerSecond:2}}});
  return createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'},global:{fetch:deadlineFetch},realtime:{params:{eventsPerSecond:2}}});
 }

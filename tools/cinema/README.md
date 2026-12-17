@@ -1,15 +1,33 @@
 # BIO HAZARD
 
-Вывеска для Archon и главного меню. Из папки `tools/cinema` запусти команды в PowerShell. Нужны Blender 5.3 с Cycles OptiX, шрифт Impact, Python с NumPy и OpenCV, FFmpeg с libx264.
+Вывеска для Archon и главного меню. Из папки `tools/cinema` запусти команды в PowerShell. Нужны Blender 5.3 с Cycles OptiX, шрифт Impact, Python с NumPy и OpenCV, FFmpeg с libx264 и libvpx-vp9.
 
 ```powershell
 $blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 & $blender -b --factory-startup --python-exit-code 1 --python bio.py -- Bio 1600 24 all 0 143
 & $blender -b --factory-startup --python-exit-code 1 --python bio.py -- Bio-Master 1600 24 save
+& $blender -b --factory-startup --python-exit-code 1 --python bio.py -- Matte 1120 8 all 0 143
 py -3.12 sign.py
+cd ../..
+py -3.12 tools/cinema/archon.py sign forest
 ```
 
 Первая команда отрисует 144 кадра, вторая сохранит редактируемую сцену с ключами в `Bio-Master.blend`. Свет вокруг трубок добавляется в `sign.py`. Он записывает шестисекундный цикл и постер в `public/archon`. Кадр 144 совпадает с начальной позицией, в видео он опущен.
+
+Для лаунчера и меню нужен `sign.webm` с альфа-каналом. Маска Matte сохраняет непрозрачными металл и провода. Постер `sign.webp` используется в режиме без движения. `forest.mp4` состоит из пяти отрезков Depot и Signal с наплывами по 36 кадров, в том числе через границу цикла. Рендер `bio.mp4` на чёрном фоне служит исходником для трейлера.
+
+## Трейлер обновления
+
+Монтаж на 1296 кадров, 24 кадра/с. Команды выполняются из корня проекта. Понадобятся также Pillow, SciPy, Windows со шрифтами из `trailer.py` и локальный архив исходных съёмок. В архиве должны быть `Clips`, `Motion/Clips`, `Atlas/Clips`, звук из `Hunt/Cinema` и `Archon/Shots` с записями Listener-Crawler, Crawler-Howler, Howler-Listener и Claws. Это постановочные ракурсы локального матча с отключённым HUD. Список сцен, таймкоды и цветокоррекция заданы в `trailer.py`. В `carrier.py` синтезируется музыка и подмешиваются звуки съёмок.
+
+```powershell
+$footage = 'D:\Footage'
+py -3.12 tools/cinema/trailer.py $footage
+py -3.12 tools/cinema/carrier.py $footage
+./tools/cinema/deliver.ps1 $footage
+```
+
+В архиве появится `Archon/HUSH - BIO HAZARD.mp4` (1920×804, AAC, 48 кГц). Скрипт также обновляет облегчённый трейлер, обложку и три коротких клипа в `public/archon`. Сборка игры берёт готовые файлы. Мастера, контактный лист и WAV остаются в `Archon/Trailer`.
 
 ## Зелёная фара HUSH
 

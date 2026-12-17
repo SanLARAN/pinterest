@@ -26,6 +26,8 @@ const net = require('./net.cjs');
 // (3.1a) Google sign-in in the player's own browser, back through a one-shot loopback server
 const oauth = require('./oauth.cjs');
 // the part that decides *what* may be read and *who* may speak: pure, and tested in tests/round21x.test.mjs
+const { createStore } = require('./store.cjs');
+const { wireGameLogify } = require('./gameLogify.cjs');
 const { createLogify } = require('./logify.cjs');
 const { createLibrary } = require('./library.cjs');
 const { allowsPermission, isOwnOrigin, isLauncherPage, serveBuild } = require('./serve.cjs');
@@ -307,6 +309,11 @@ function wireLauncherIpc() {
   const fromLauncher = (e) => !!launcherWin && e.sender === launcherWin.webContents;
   const trusted = e => fromLauncher(e) && e.senderFrame === e.sender.mainFrame &&
     isLauncherPage(e.senderFrame?.url, DEV_URL);
+  const store = createStore({ app, shell, onState: s => {
+    if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('hush:ln:store', s);
+  } });
+  ipcMain.handle('hush:ln:store', (e, action, id) => trusted(e) ? store.action(action, id) : null);
+  app.on('before-quit', () => store.dispose());
   ipcMain.handle('hush:ln:logify', (e, action) => trusted(e) ? logify.action(action) : null);
   ipcMain.handle('hush:ln:library', (e, action, id) => trusted(e) ? library.action(action, id, launcherWin) : null);
   ipcMain.handle('hush:ln:state', (e) => (trusted(e) ? updater.snapshot() : null));
@@ -323,12 +330,6 @@ function wireLauncherIpc() {
   });
   ipcMain.handle('hush:ln:open', (e, what) => {
     if (!trusted(e)) return false;
-    if (what === 'webify' || what === 'justify') {
-      const release = what === 'webify'
-        ? 'https://github.com/SanLARAN/Webify/releases/latest'
-        : 'https://github.com/SanLARAN/Justify/releases/latest';
-      return shell.openExternal(release).then(() => true, () => false);
-    }
     const info = installInfo();
     if (what === 'folder' || what === 'data') shell.openPath(info.dataDir);
     else if (what === 'install') { if (info.mode === 'portable') shell.showItemInFolder(info.exe); else shell.openPath(info.installDir); }
@@ -394,6 +395,7 @@ function gameView(s) {
 
 function wireGameIpc() {
   const fromGame = (e) => !!gameWin && e.sender === gameWin.webContents;
+  wireGameLogify({ app, ipcMain, fromGame, devUrl: DEV_URL });
   ipcMain.handle('hush:version', () => gameCopy.version);
   ipcMain.handle('hush:update:check', async (e) => (fromGame(e) && updater ? gameView(prefs.autoCheck ? await updater.check() : updater.snapshot()) : null));
   ipcMain.handle('hush:update:page', () => { shell.openExternal(PAGE); return true; });

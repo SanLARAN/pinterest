@@ -19,7 +19,7 @@ export class AccountUI {
   this.nav=document.getElementById('btnAccount');this.lobbyNav=document.getElementById('btnLobbyFriends');this.nav?.addEventListener('click',()=>this.onNav?this.onNav():this.open());this.lobbyNav?.addEventListener('click',()=>this.open('invite'));
   this.el.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();this.close();}if(e.code==='Tab'){const a=[...this.el.querySelectorAll('button,input,textarea,a[href]')].filter(x=>!x.disabled&&x.getClientRects().length),i=a.indexOf(document.activeElement);if(a.length){e.preventDefault();a[(i+(e.shiftKey?-1:1)+a.length)%a.length].focus();}}});this.el.addEventListener('keyup',e=>e.stopPropagation());
   this.el.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();if(!this.busy)this.submit(e.target);});
-  this.el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!b.dataset.action)return;if(b.dataset.action==='close'){this.close();return;}if(!this.busy)this.action(b.dataset.action,b.dataset.id);});
+  this.el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!b.dataset.action)return;if(b.dataset.action==='close'){this.close();return;}if(b.dataset.action==='cancelLogify'){this.cloud.cancelLogify();return;}if(!this.busy)this.action(b.dataset.action,b.dataset.id);});
   this.el.addEventListener('input',e=>{if(e.target.name&&e.target.name!=='query')this.edited.add(e.target.name);if(e.target.name==='query'){this.query=e.target.value;clearTimeout(this.searchTimer);this.searchTimer=setTimeout(()=>this.find(),450);}});
   this.off=cloud.on(()=>{const id=cloud.user?.id||null;if(id!==this.lastUser){this.lastUser=id;this.draft={};this.edited.clear();if(!id)this.mode='login';this.confirm=null;this.results=null;this.skipCapture=true;}if(!this.busy)this.scheduleRender();if(cloud.fromEmailLink&&!this.linkOpened&&this.canOpen()){this.linkOpened=true;if(cloud.lastError)this.error=cloudError(cloud.lastError);this.open('profile');}else if(cloud.recovery&&!this.recoveryDismissed&&!this.opened&&this.canOpen())this.open('profile');});
   this.el.addEventListener('pointerdown',()=>{this.pointerActive=true;});const released=()=>{this.pointerActive=false;setTimeout(()=>{if(this.renderPending)this.scheduleRender();},75);};this.el.addEventListener('pointerup',released);this.el.addEventListener('pointercancel',released);this.el.addEventListener('compositionstart',()=>{this.composing=true;});this.el.addEventListener('compositionend',()=>{this.composing=false;this.scheduleRender();});
@@ -29,7 +29,7 @@ export class AccountUI {
  open(view='profile'){
   if(!this.canOpen())return;this.previous=document.activeElement;this.scrollReset=true;this.view=view;this.opened=true;this.el.hidden=false;document.body.classList.add('account-open');if(this.cloud.recovery){this.mode='password';this.view='profile';}this.render();this.el.querySelector('[data-action="close"]')?.focus({preventScroll:true});this.cloud.ensure().catch(e=>{this.error=cloudError(e);this.render();});
  }
- close(){if(!this.opened)return;this.opened=false;this.cloud.watchListening?.('account',false);this.confirm=null;this.clearPasswords();for(const k of['profile_name','profile_handle']){delete this.draft[k];this.edited.delete(k);}this.el.hidden=true;document.body.classList.remove('account-open');if(this.cloud.recovery)this.recoveryDismissed=true;(this.previous?.isConnected?this.previous:this.nav)?.focus({preventScroll:true});}
+ close(){if(!this.opened)return;this.opened=false;this.cloud.watchListening?.('account',false);this.cloud.cancelLogify?.();this.confirm=null;this.clearPasswords();for(const k of['profile_name','profile_handle']){delete this.draft[k];this.edited.delete(k);}this.el.hidden=true;document.body.classList.remove('account-open');if(this.cloud.recovery)this.recoveryDismissed=true;(this.previous?.isConnected?this.previous:this.nav)?.focus({preventScroll:true});}
  capture(){if(this.skipCapture){this.skipCapture=false;return;}for(const input of this.el.querySelectorAll('input[name]'))if(input.name!=='query'&&(this.edited.has(input.name)||document.activeElement===input||input.type==='password'))this.draft[input.name]=input.value;}
  clearPasswords(){delete this.draft.password;delete this.draft.again;for(const input of this.el.querySelectorAll('input[type="password"]'))input.value='';}
  field(label,name,type='text',value='',attrs=''){return`<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;}
@@ -51,12 +51,14 @@ export class AccountUI {
  }
  authHTML(W){
   const recovery=this.cloud.recovery,mode=recovery?'password':this.mode,can=this.canChange();
+  if(this.logifyCode)return `<div class="logify-check" role="status"><p>${esc(W.logify.compare)}</p><strong>${esc(this.logifyCode)}</strong><button type="button" data-action="cancelLogify">${esc(W.logify.cancel)}</button></div>`;
+  const quick=mode==='login'&&this.cloud.desktopAuth?.logify?`<button type="button" data-action="logify" class="logify-login"${this.busy||!can?' disabled':''}><b aria-hidden="true">L</b>${esc(W.logify.login)}</button>`:'';
   let fields='';if(mode!=='password')fields+=this.field(W.email,'email','email',this.draft.email||'','required maxlength="254" autocomplete="email"');
   if(mode==='register')fields+=this.field(W.name,'display_name','text',this.draft.display_name||'','required maxlength="14" autocomplete="nickname"');
   if(mode!=='recover')fields+=this.field(mode==='password'?W.password:W.pass,'password','password',this.draft.password||'',`required minlength="${mode==='login'?1:8}" maxlength="128" autocomplete="${mode==='login'?'current-password':'new-password'}"`);
   if(mode==='register'||mode==='password')fields+=this.field(W.passwordAgain,'again','password',this.draft.again||'','required minlength="8" maxlength="128" autocomplete="new-password"');
   const label=mode==='register'?W.register:mode==='recover'?W.reset:mode==='password'?W.setPassword:W.login;
-  return`${mode!=='password'?`<button type="button" data-action="google" class="google-login"><b aria-hidden="true">G</b>${esc(socialWords().google)}</button><p class="auth-or">${esc(socialWords().or)}</p>`:''}${this.view==='friends'?`<p class="cloud-note">${W.loginFriends}</p>`:''}<form data-kind="${mode}" class="cloud-form">${fields}<button type="submit" class="primary"${this.busy||!can?' disabled':''}>${this.busy?'…':esc(label)}</button></form><p class="cloud-note">${can?W.verifyNote:W.leaveRoom}</p><div class="cloud-links">${this.button('login',W.login)}${this.button('register',W.register)}${this.button('recover',W.recover)}${this.button('resend',W.resend)}${this.button('mailHelp',socialWords().mail)}</div><div class="cloud-guest"><p>${W.guestNote}</p>${this.button('guest',W.guest)}</div>`;
+  return`${quick}${mode!=='password'?`<button type="button" data-action="google" class="google-login"><b aria-hidden="true">G</b>${esc(socialWords().google)}</button><p class="auth-or">${esc(socialWords().or)}</p>`:''}${this.view==='friends'?`<p class="cloud-note">${W.loginFriends}</p>`:''}<form data-kind="${mode}" class="cloud-form">${fields}<button type="submit" class="primary"${this.busy||!can?' disabled':''}>${this.busy?'…':esc(label)}</button></form><p class="cloud-note">${can?W.verifyNote:W.leaveRoom}</p><div class="cloud-links">${this.button('login',W.login)}${this.button('register',W.register)}${this.button('recover',W.recover)}${this.button('resend',W.resend)}${this.button('mailHelp',socialWords().mail)}</div><div class="cloud-guest"><p>${W.guestNote}</p>${this.button('guest',W.guest)}</div>`;
  }
  profileHTML(W){
   const c=this.cloud,p=c.profile,can=this.canChange();let html=`<p class="cloud-email">${esc(c.user.email||'')}</p>`;
@@ -112,6 +114,12 @@ export class AccountUI {
   if(action==='confirm'){const c=this.confirm;this.confirm=null;if(c)this.action(c.action,c.id,true);return;}
   if(!confirmed&&(['remove','block'].includes(action)||['acceptInvite','joinFriend'].includes(action)&&this.getRoom())){this.confirm={action,id,text:action==='block'?W.confirmBlock:action==='remove'?W.confirmRemove:W.confirmJoin};this.render();return;}
   this.perform(async()=>{
+   if(action==='logify'){
+    this.clearPasswords();
+    try{await this.cloud.logifyLogin(code=>{this.logifyCode=code;this.render();});}
+    finally{this.logifyCode='';}
+    return;
+   }
    if(action==='google'){await this.cloud.googleLogin();return;}
    if(action==='mailHelp'){this.message=socialWords().mailHelp;return;}
    if(action==='copyInvite'){const link=this.getInviteLink();if(!link)throw new Error('not_in_lobby');await copyText(link);this.message=socialWords().copied;return;}
@@ -128,5 +136,5 @@ export class AccountUI {
    const map={add:'request',accept:'accept',decline:'decline',cancel:'cancel',remove:'remove',block:'block',unblock:'unblock'};if(map[action])await this.cloud.friendAction(map[action],['accept','decline','cancel'].includes(action)?null:id,['accept','decline','cancel'].includes(action)?id:null);
   });
  }
- destroy(){this.off();clearInterval(this.timer);clearTimeout(this.searchTimer);this.disposeTouch();if(this.renderFrame)cancelAnimationFrame(this.renderFrame);this.el.remove();}
+ destroy(){this.cloud.cancelLogify?.();this.off();clearInterval(this.timer);clearTimeout(this.searchTimer);this.disposeTouch();if(this.renderFrame)cancelAnimationFrame(this.renderFrame);this.el.remove();}
 }

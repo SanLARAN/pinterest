@@ -42,9 +42,14 @@ test('a sign pauses offscreen and restores the lit poster when motion is disable
 test('both title surfaces point at the same film and lit fallback',()=>{
   for (const file of ['index.html','launcher.html']) {
     const s=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-    assert.match(s,/<video[^>]*muted playsinline loop[^>]*poster="\.\/archon\/bio\.webp" src="\.\/archon\/bio\.mp4"/);
+    assert.match(s,/<video[^>]*muted playsinline loop[^>]*poster="\.\/archon\/sign\.webp" src="\.\/archon\/sign\.webm"/);
   }
-  const video=readFileSync(new URL('../public/archon/bio.mp4',import.meta.url));
+  const sign=readFileSync(new URL('../public/archon/sign.webm',import.meta.url));
+  assert.equal(sign.readUInt32BE(),0x1a45dfa3);
+  assert.ok(sign.includes('V_VP9'));
+  const poster=readFileSync(new URL('../public/archon/sign.webp',import.meta.url));
+  assert.ok(poster.includes('ALPH'));
+  const video=readFileSync(new URL('../public/archon/trailer.mp4',import.meta.url));
   assert.ok(video.indexOf('moov')>0 && video.indexOf('moov')<video.indexOf('mdat'));
 });
 

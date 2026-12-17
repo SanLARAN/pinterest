@@ -3,7 +3,7 @@
 // The window runs sandboxed with context isolation and no Node: the page cannot touch the disk or the network
 // beyond what the game itself does. What it *can* do here is ask about updates — which version is running, is
 // there a newer build (the launcher fetches it: 3.1d), reload onto it — open the releases page, and (3.1a) sign in
-// with Google through the system browser. Nothing else.
+// with Google through the system browser or a consent request in Logify.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('hushDesktop', {
@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('hushDesktop', {
   // (3.1a) Google sign-in through the player's own browser: a loopback redirect, then the tokens
   oauthBegin: (lang) => ipcRenderer.invoke('hush:oauth:begin', lang),
   oauthFinish: (url) => ipcRenderer.invoke('hush:oauth:finish', url),
+  logify: (action) => ipcRenderer.invoke('hush:game:logify', action),
   onProgress: (fn) => {
     const h = (_e, d) => { try { fn(d); } catch { /* the page is gone */ } };
     ipcRenderer.on('hush:update:progress', h);

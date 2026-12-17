@@ -87,7 +87,7 @@ main{position:absolute;inset:var(--bar) 0 0;overflow-y:auto;scrollbar-width:thin
 .feature{min-height:clamp(326px,57vh,880px);display:flex;align-items:center;position:relative;padding:3vh 0 0}
 .hero{--w:min(30vw,45vh,510px);width:100%}
 h1{line-height:0;margin:0 0 clamp(16px,3vh,44px) calc(-.057 * var(--w))}
-#sign{width:var(--w);height:auto;aspect-ratio:2;mix-blend-mode:screen;pointer-events:none}
+#sign{width:var(--w);height:auto;aspect-ratio:2;filter:drop-shadow(0 5px 9px #02070996);pointer-events:none}
 .actions{--height:clamp(47px,6.8vh,64px);gap:12px}
 #settings,.ln-btn,.ln-seg button{border-radius:99px}
 .hush-lamp{
@@ -131,15 +131,9 @@ h1{line-height:0;margin:0 0 clamp(16px,3vh,44px) calc(-.057 * var(--w))}
 .updates{padding:0 0 70px}
 .heading{justify-content:space-between;margin-bottom:15px;text-shadow:0 2px 9px #0006}
 h2{font-size:clamp(21px,3vh,34px);font-weight:650;letter-spacing:-.65px}
-.jump{display:flex;align-items:center;gap:5px;position:relative;color:#e3efff;font-size:13px;font-weight:600}
-.jump svg{width:15px}
-.jump select{position:absolute;inset:0;opacity:0;width:100%}
-.jump:focus-within{outline:2px solid white;outline-offset:4px}
 .story{overflow:hidden;margin-bottom:16px;background-color:#081626aa;content-visibility:auto;contain-intrinsic-size:auto 330px}
 .lead{content-visibility:visible}
 .story header{padding:23px 26px 8px}
-#market .appRow img{border-radius:14px}
-#market .get{text-transform:none}
 .story small{display:flex;gap:8px;font-size:13px;color:#c9e6ff;font-weight:600}
 .story time{margin-left:auto;font-weight:450;color:#e2ecf6}
 .story h3{margin:8px 0 0;font-size:22px;letter-spacing:-.4px;line-height:1.2}
@@ -200,20 +194,6 @@ code{flex:1;overflow-wrap:anywhere}
 .ln-dialog{position:absolute;inset:0;display:grid;place-items:center}
 .ln-dialog-card{padding:26px;max-width:410px;border-radius:12px;background:var(--base)}
 
-#market{width:min(670px,96vw)}
-.categories{display:flex;gap:4px;padding:4px;border-radius:13px;background:#d5ecff16;margin:20px auto}
-.categories button{width:50%;height:34px;border-radius:10px;font-size:14px}
-.categories [aria-pressed=true]{background:#e5f4ff36;box-shadow:0 3px 8px #0001}
-.gameArt{border-radius:17px;overflow:hidden;padding:5% 6%;background:linear-gradient(90deg,#081726a6,transparent),url('/archon/banner.webp') center 40%/cover}
-.gameArt img{display:block;width:45%;mix-blend-mode:screen}
-.appRow{padding:18px 0;display:flex;align-items:center;gap:16px}
-#apps .appRow{border-bottom:1px solid var(--line)}
-.appRow div{display:grid;gap:4px}
-.appRow strong{font-size:19px}
-.appRow img{width:64px;height:64px;object-fit:contain}
-.appRow small,#apps p{font-size:14px}
-.get{background:#aad6ff21;color:#b8dfff;border-radius:50px;padding:9px 18px;font-size:14px;margin-left:auto}
-.get:hover{background:#c9e6ff;color:#203849}
 #lnNewsList .story{margin:8px 0;background-color:#08162650}
 #lnNewsList .story time{margin-left:auto}
 #friendTitle{overflow-wrap:anywhere;max-width:90%}
@@ -263,8 +243,6 @@ code{flex:1;overflow-wrap:anywhere}
   .story header{padding:16px}
   .story ul{padding:0 16px 10px 24px}
   .lead span{display:none}
-  .appRow img{width:40px;height:40px}
-  .appRow{gap:8px}
   .get{padding-inline:10px}
 }
 .still *, .still #boot img{animation:none!important;transition:none!important}
