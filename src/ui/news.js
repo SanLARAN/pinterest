@@ -7,6 +7,21 @@ const KEY = 'hush.news.v1';
 // newest first. date: YYYY-MM-DD
 export const NEWS = [
   {
+    v:'5.0l',date:'2026-12-17',
+    ru:{title:'Magnum Opus · На кромке воды',items:[
+      'Перед меню играет наш десятисекундный тизер. В атласе открой любой из восьми портретов на весь экран или переключись на 3D-модель.',
+      'За восточной развилкой появилась тропа к причалу. Оттуда можно выйти к камням. К западу от лагеря ищи поворот к могилам. На бумажной карте проложены тропы и подписаны ориентиры. Масштаб меняется колесом мыши или кнопкой ± на телефоне. Тайник у озера теперь на сухом берегу.',
+      'Ветер разделяется в кронах. За стенами изб он стихает, у озера слышен плеск, у костра потрескивают угли. Прислушайся к подошвам и к стартеру генератора.',
+      'У механиков на спине осталась записка, рядом с рукой лежит сумка с пряжками. Наступи в кровь, и отражение под ногами дрогнет.',
+    ]},
+    en:{title:'Magnum Opus · At the Water’s Edge',items:[
+      'Our ten-second teaser opens the game. In the atlas, enlarge any of eight portraits or switch to its 3D model.',
+      'Follow the east fork to the pier and on to the stones. Look west of camp for the path to the graves. The paper map now shows terrain, paths and landmarks. Zoom with the mouse wheel or tap ± on mobile. The lake cache now stays on dry ground.',
+      'Wind moves through the canopy and fades inside the cabins. Listen for water at the shore, crackling coals, the crunch of boots and the starter catching.',
+      'Look for a pinned note on each mechanic’s coat and a buckled tool bag by their hand. Step in the blood to break the reflection.',
+    ]},
+  },
+  {
     v:'5.0k',date:'2026-12-17',
     ru:{title:'Magnum Opus · Мокрый след',items:[
       'Сойди на мох, если хочешь пройти тихо. На щебне шаг разносится дальше. На мокрой земле закладывай место для остановки.',

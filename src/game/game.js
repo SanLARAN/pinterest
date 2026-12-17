@@ -1050,6 +1050,7 @@ export class Game {
   // you came down, the further (a sprint step's worth for an ordinary jump). night: monsters may hear it
   _jumpEvents(pev, night) {
     const p = this.player;
+    this.objectives?.bloodContact?.(p, pev.step, pev.land);
     if (pev.jump) {
       this.audio.jumpPush?.(!!pev.jump.wet);
       if (night) this.playerNoise(p.x, p.z, 0.06, 'step');
@@ -2254,6 +2255,7 @@ export class Game {
     this.fieldView.update(dt);
     this.bag3d.update(dt);
     this.partMap.update(dt);
+    if (this.partMap.want && this.partMap.inspect(raw.look)) raw = { ...raw, look: NO_LOOK };
     this.voiceMimic.update(dt);
     if (this.inventory.active) raw = { look: NO_LOOK, events: [] };
     let look = raw.look;
@@ -2876,6 +2878,7 @@ export class Game {
     camera.updateMatrixWorld();
     camera.getWorldDirection(_v);
     this.audio.setListener(camera.position.x, camera.position.y, camera.position.z, _v.x, _v.y, _v.z);
+    if (this.state === 'play' || this.state === 'morning') this.audio.forestSound?.(this.world,this.fx.danger,this.fire.I);
     this.expedition.applyView(camera);
     this.world.grass?.update(camera,this.player);
     this.world.conifers?.update(camera);

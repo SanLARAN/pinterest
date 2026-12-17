@@ -207,7 +207,20 @@ uniform vec3 uUp;
 vec3 poolReflection(vec2 st, vec3 base, float coat) {
   float z = eyeZ(st);
   vec3 p = vec3((2.*st-1.)/uLens,-1.)*z;
-  vec3 ray = reflect(normalize(p),uUp);
+  vec3 up = uUp;
+  // Recover the ripple slope from the displaced liquid surface. Ignore
+  // silhouettes and depth discontinuities at a boot or the edge of a bank.
+  if (coat > 1.) {
+    coat -= 1.;
+    vec2 dx=st+vec2(2./uRes.x,0.), dy=st+vec2(0.,2./uRes.y);
+    vec3 a=vec3((2.*dx-1.)/uLens,-1.)*eyeZ(dx)-p;
+    vec3 b=vec3((2.*dy-1.)/uLens,-1.)*eyeZ(dy)-p;
+    vec3 n=cross(a,b);
+    n/=max(1e-10,length(n));
+    float ok=smoothstep(.78,.97,dot(n,up));
+    up=normalize(mix(up,n,ok*.87));
+  }
+  vec3 ray = reflect(normalize(p),up);
   float t = .095;
   for (int i=0;i<17;i++) {
     vec3 q = p+ray*t;

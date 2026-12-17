@@ -176,6 +176,7 @@ export class RemotePlayer {
       this.charging = !!(f & PF.charging);
       this.useHeld = !!(f & PF.use);
       const air = !!(f & PF.air) && this.alive && !this.swimming;
+      const landed = this.air && !air && !this.swimming;
       if (this.swimming) { this.air = false; this.airT = 0; this.landImp = 0; }
       if (air) this.airT += dt;
       else if (this.air) {
@@ -189,8 +190,10 @@ export class RemotePlayer {
       this.eyeCur = lerp(this.eyeCur, this.crouching ? CFG.PLAYER.crouchEye : CFG.PLAYER.eye, 1 - Math.exp(-10 * dt));
       // footsteps you can hear (not on the network: derived from how they move)
       const moved = Math.hypot(this.x - ox, this.z - oz);
+      const contactStride = this.carrying ? CFG.PLAYER.stepWalk * .82 : this.crouching ? CFG.PLAYER.stepCrouch : this.sprinting ? CFG.PLAYER.stepSprint : CFG.PLAYER.stepWalk;
+      this.game.objectives?.bloodContact?.(this, this.stepAcc+moved >= contactStride && moved<3, landed ? {k:this.landImp} : null);
       if (this.alive && moved < 3 && this.speed > 0.3 && !this.air) {
-        const stepLen = this.carrying ? CFG.PLAYER.stepWalk * 0.82 : this.crouching ? CFG.PLAYER.stepCrouch : this.sprinting ? CFG.PLAYER.stepSprint : CFG.PLAYER.stepWalk;
+        const stepLen = contactStride;
         this.stepAcc += moved;
         // (4.0) a step back is the stride played backwards (it used to moonwalk forwards)
         const back = -this.vx * Math.sin(this.yaw) - this.vz * Math.cos(this.yaw) < -0.4 * Math.abs(this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw)) - 0.2;

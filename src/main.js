@@ -75,7 +75,7 @@ import { Wardrobe } from './ui/wardrobe.js';
 import { ProfileScreen, myCard } from './ui/profile.js'; // 3.0x
 import { KeysPanel } from './ui/keysPanel.js'; // 3.0y
 import { QuickWheel } from './ui/quickWheel.js'; // 3.1c: hold the backpack key, point, let go
-import { Splash } from './ui/splash.js'; // 3.1q: «Лось» in the dark before the menu
+import { Splash } from './ui/splash.js'; // pre-menu film
 
 setLang(settings.lang);
 
@@ -591,10 +591,35 @@ $('btnStart').addEventListener('click', () => { audio.init(); menuMusic.retry();
 const unlockAudio = () => { audio.init(); menuMusic.retry(); };
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });
-// (3.1q) the splash takes the first keys and taps: in the dark before the piano one starts it, after that one skips it
+// Only an unfolded paper sheet consumes zoom. The journal and bag keep their own controls.
+function openSheet() {
+  return state === 'playing' && game?.partMap?.want && !game.inputMuted &&
+    !game.inventory.active && !atlas.isOpen() ? game.partMap : null;
+}
+window.addEventListener('wheel', (e) => {
+  const map=openSheet();
+  if (!map || !e.deltaY || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  map.zoom(e.deltaY<0 ? 1.28 : 1/1.28);
+}, { passive:false });
+window.addEventListener('keydown', (e) => {
+  if(e.ctrlKey || e.metaKey || e.altKey || !['Equal','Minus','NumpadAdd','NumpadSubtract'].includes(e.code)) return;
+  const map=openSheet();
+  if (!map) return;
+  e.preventDefault();
+  map.zoom(e.code==='Equal' || e.code==='NumpadAdd' ? 1.28 : 1/1.28);
+});
+$('tMapZoom').addEventListener('pointerdown', e=>{
+  const map=openSheet();
+  if(!map) return;
+  e.preventDefault(); e.stopPropagation();
+  map.zoom(map.scale>1 ? .3 : 2.45);
+});
+
+// Consume the gesture before it can activate the menu underneath the film.
 const splashKey = (e) => {
   if (state !== 'splash' || !splash) return;
-  if (splash.input()) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (splash.input(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
 };
 window.addEventListener('keydown', splashKey, { capture: true });
 window.addEventListener('pointerdown', splashKey, { capture: true });
@@ -1211,6 +1236,12 @@ function step(now, render) {
     shared.uCam.value.copy(camera.position);
   }
   if (state !== 'playing') document.body.classList.remove('needlock');
+  const reading = !!(state==='playing' && game?.partMap?.viewRoot?.visible);
+  document.body.classList.toggle('reading-map',reading);
+  if (reading && input.touch) {
+    const zoom=$('tMapZoom');
+    if(zoom.getAttribute('aria-label')!==t('partMapZoom')) zoom.setAttribute('aria-label',t('partMapZoom'));
+  }
   if (!render) return;
   if (atlasOpen) {
     atlas.frame(rawDt);
@@ -1477,7 +1508,7 @@ function boot() {
     // (3.1q) once a launch: «Лось» in the dark, the piano, the scream — then the menu
     if (wantSplash()) {
       try { sessionStorage.setItem('hush.splash', '1'); } catch { /* private mode: it plays every time */ }
-      splash = new Splash({ world, camera, pulses, ghosts, eyes, audio, post, shared, pixScale });
+      splash = new Splash();
       state = 'splash';
       menus.only('splash'); // (no screen has that id: the boot loader and everything else go)
       audio.init(); // (a desktop shell plays sound without a gesture; a browser will say no until one)

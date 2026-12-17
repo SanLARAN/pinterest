@@ -10,6 +10,8 @@
 // ever goes backwards (a part found stays found, progress only grows — a part found stays found. A running engine, though, can be beaten stopped (2.1q): that one step backwards rides a revision counter (breakRev) so the merge below stays honest),
 // so merging is simply "furthest wins" — no host round-trip, and two people on one engine can't conflict.
 import * as THREE from 'three';
+import { BloodPool } from './blood.js';
+import { GK } from '../ui/garageSet.js';
 import { CFG } from '../core/config.js';
 import { MeshBuilder, KIND } from '../world/builder.js';
 import { shared, shadowLights, LAMP_SLOTS } from '../render/sonar.js';
@@ -44,44 +46,131 @@ export function placer(b, x, y, z, yaw) {
   };
 }
 
-// the body: on its front, one arm reaching for the generator it never got to. P = placer, r = RNG.
-// returns how far the arm reaches (the tool bag lies by that hand). Shared with the atlas portraits.
-export function buildCorpse(b, P, r) {
-  P(0.15, 0.012, 0.15, 0, r.float(0, 6), 0, 1, 1, 1.3);
-  b.cylinder(7, 0.85, 0.8, 0.012, KIND.FLESH, { ringEdges: false }); // what soaked into the ground
-  const tilt = r.float(-0.35, 0.35);
-  P(0, 0.13, 0, 0, 0, tilt);
-  b.box(0.44, 0.21, 0.64, KIND.WOOD); // jacket
-  P(0, 0.2, -0.05, 0, 0, tilt);
-  b.box(0.3, 0.04, 0.4, KIND.BONE); // the note, pinned to the back where you can't miss it
-  P(r.float(-0.06, 0.06), 0.12, 0.46, r.float(-0.3, 0.3), r.float(-0.8, 0.8), 0);
-  b.rock(0.12, () => r.next(), KIND.FLESH, 0.18, 0.95);
+// The site, note and bag still share one local frame. Only the stain follows
+// the soil. All variation here is local to this body, never the shift RNG.
+function stain(b, P, r, ground, pool) {
   P(0, 0, 0);
-  const reach = r.float(0.75, 0.95);
-  b.limb([0.21, 0.13, 0.26], [0.32, 0.07, 0.26 + reach * 0.5], 0.05, 0.04, KIND.WOOD, 4);
-  b.limb([0.32, 0.07, 0.26 + reach * 0.5], [0.3, 0.05, 0.26 + reach], 0.04, 0.03, KIND.FLESH, 4);
-  const bend = r.float(-0.4, 0.2);
-  b.limb([-0.21, 0.13, 0.24], [-0.48, 0.07, 0.02 + bend], 0.05, 0.04, KIND.WOOD, 4);
-  b.limb([-0.48, 0.07, 0.02 + bend], [-0.4, 0.05, -0.32 + bend], 0.04, 0.03, KIND.FLESH, 4);
-  const kick = r.float(-0.25, 0.25);
-  b.limb([0.1, 0.11, -0.3], [0.17 + kick, 0.09, -0.78], 0.065, 0.05, KIND.WOOD, 4);
-  b.limb([0.17 + kick, 0.09, -0.78], [0.2 + kick * 1.5, 0.07, -1.18], 0.05, 0.04, KIND.WOOD, 4);
-  b.limb([-0.1, 0.11, -0.3], [-0.24, 0.09, -0.75], 0.065, 0.05, KIND.WOOD, 4);
-  b.limb([-0.24, 0.09, -0.75], [-0.18, 0.07, -1.16], 0.05, 0.04, KIND.WOOD, 4);
-  // a dead flashlight
-  P(-0.75, 0.04, 0.45, Math.PI / 2, r.float(0, 6), 0);
-  b.cylinder(6, 0.03, 0.04, 0.24, KIND.METAL);
+  const point = (x,z,dy) => [x, ground(x,z) + dy, z];
+  const phase = r.float(0,6.28);
+  const contour = [], core = [];
+  const samples = pool ? 96 : 56;
+  for (let i=0; i<samples; i++) {
+    const a = i*Math.PI*2/samples;
+    const d = .91 + .14*Math.sin(a*3+phase) + .11*Math.sin(5*a) + .066*Math.cos(9*a+phase) + r.float(-.06,.06);
+    const x = .65*Math.cos(a)*d, z = .8*Math.sin(a)*d;
+    contour.push(point(x-.05,z+.23,.009));
+    const q = (.78+.038*Math.cos(a*7)+.032*Math.sin(13*a+phase))*
+      (.91+.14*Math.sin(a*3+phase)+.11*Math.sin(5*a)+.066*Math.cos(9*a+phase))/d;
+    core.push(point(x*q-.05,z*q+.23,.012));
+  }
+  const center = point(-.05,.23,.014);
+  pool?.build(b,center,core,point);
+  for (let i=0; i<core.length; i++) {
+    const j = (i+1)%core.length;
+    if (!pool) b.tri(center,core[j],core[i],KIND.BLOOD,5);
+    // Store radial weight in the first byte instead of drawing wire spokes.
+    b._ensure(6);
+    for (const p of [core[i],core[j],contour[j],core[i],contour[j],contour[i]])
+      b._v(...p,p === core[i] || p === core[j] ? 255 : 0,255,255,KIND.STAIN);
+  }
+  for (let i=0; i<44; i++) {
+    const [x,,z] = contour[Math.floor(r.next()*contour.length)];
+    const radial = r.float(1.09,1.63);
+    const cx = -.05+(x+.05)*radial, cz = .23+(z-.23)*radial;
+    const radius = .008+.052*r.next()**3;
+    const ring = Array.from({length:7},(_,k)=>{
+      const a = k*Math.PI*2/7;
+      return point(cx+radius*Math.cos(a),cz+radius*Math.sin(a)*r.float(.86,1.63),.01);
+    });
+    for (let j=2;j<7;j++) b.tri(ring[0],ring[j],ring[j-1],i%3 ? KIND.STAIN : KIND.BLOOD,7);
+  }
+}
+
+export function buildCorpse(b, P, r, ground = () => 0, pool = null) {
+  stain(b,P,r,ground,pool);
+  const jacket = r.next() < .5 ? GK.CANVAS : GK.SEAT, pants = GK.DASH;
+  const tilt = r.float(-.14,.14), bend = r.float(-.17,.23), reach = r.float(.75,.95);
+  // Padded work coat with a yoke, belt, loops and a note held down by a pin.
+  P(0,.136,0,0,0,tilt,1,.69,1);
+  b.limb([0,0,-.31],[0,0,.24],.181,.224,jacket,10);
+  P(0,.183,.217,0,0,tilt);
+  b.limb([-.165,0,0],[.165,0,0],.086,.092,jacket,10);
+  for (const side of [-1,1]) {
+    const x = .192*side;
+    b.limb([x,.038,-.052],[x,.063,.071],.023,.022,GK.WOODDARK);
+    b.limb([x,.061,.031],[x,.063,.065],.026,.025,GK.TIN);
+  }
+  P(0,.18,-.21,0,0,tilt);
+  b.box(.388,.131,.068,GK.WOODDARK);
+  for (const x of [-.135,.098]) {
+    P(x,.235+x*tilt,-.211,0,0,tilt);
+    b.box(.037,.038,.093,GK.RUBBER);
+  }
+  P(.01,.285,.052,-.066,.18,tilt);
+  b.box(.185,.008,.229,GK.PAPER);
+  b.limb([0,.004,.087],[0,.015,.087],.012,.011,GK.RUST,7);
+  for (let i=0;i<5;i++) {
+    for(let j=0;j<3;j++) {
+      const x=-.071+j*.049, z=.048-i*.025;
+      b.limb([x,.006,z],[x+.024+.017*Math.cos(i*j+1),.006,z+.003],.0016,.0011,GK.DARK);
+    }
+  }
+  const head = r.float(-.09,.09);
+  P(0,.118,.324); b.cylinder(10,.129,.114,.116,GK.WOODDARK);
+  P(head,.133,.465,-.24,head*6,.19,1,1,1.25);
+  b.rock(.127,()=>r.next(),KIND.BONE,.05,.97);
+  P(head,.176,.449,-.23,head*6,.16,1,1,1.24);
+  b.rock(.139,()=>r.next(),GK.DARK,.09,.81);
+  b.cylinder(12,.14,.133,.04,GK.DASH);
+  for (const s of [-1,1]) {
+    // Legs spread and bent at different angles, boot soles turned outward.
+    const x = s*r.float(.12,.27);
+    const knee = [x,.093,r.float(-.74,-.64)], ankle = [x+s*r.float(-.09,.16),.078,-1.035];
+    P(0,0,0);
+    b.limb([s*.09,.132,-.23],knee,.111,.084,pants,8);
+    b.limb(knee,ankle,.084,.063,pants,8);
+    b.limb(ankle,[ankle[0],.09,-.899],.077,.083,GK.WOODDARK,9);
+    P(ankle[0]+s*.042,.088,-1.058,0,.11*s,s*.35);
+    b.box(.22,.136,.122,GK.WOODDARK);
+    b.limb([-.11,.003,-.069],[.11,.003,-.069],.074,.074,GK.RUBBER,7);
+    for(let i=0;i<5;i++) b.limb([-.084+i*.042,-.052,-.12],[-.084+i*.042,.051,-.12],.009,.009,GK.DARK);
+    const elbow = s>0 ? [.33,.073,.23+reach*.41] : [-.446,.072,.087+bend];
+    const hand = s>0 ? [.35,.05,.19+reach*.78] : [-.477,.051,-.194+bend];
+    P(0,0,0);
+    b.limb([.174*s,.166,.207],elbow,.089,.073,jacket,8);
+    b.limb(elbow,hand,.076,.054,jacket,8);
+    P(...elbow); b.rock(.081,()=>r.next(),jacket,.055,.86);
+    P(...hand,0,s>0?.29:3.47);
+    b.box(.104,.09,.061,GK.WOODDARK);
+    b.limb([0,-.008,.007],[0,-.017,.09],.048,.043,GK.CANVAS,7);
+    for (let i=-1.5;i<2;i++) b.limb([i*.019,-.017,.077],[i*.026,-.028,.165-Math.abs(i)*.018],.013,.009,GK.SEAT,5);
+    b.limb([-.032,-.018,.04],[-.064,-.032,.087],.016,.01,GK.SEAT);
+  }
+  // Abandoned torch with a knurled grip and a recessed, unlit lens.
+  P(-.86,.057,.45,Math.PI/2,r.float(0,6));
+  b.cylinder(12,.03,.034,.198,GK.RUBBER);
+  for (const t of [.014,.026,.038,.05]) b.limb([0,t,0],[0,t+.006,0],.034,.034,GK.TIN,12);
+  b.limb([0,.18,0],[0,.228,0],.034,.056,GK.DARK,12);
+  b.limb([0,.228,0],[0,.25,0],.056,.054,GK.TIN,12);
+  b.limb([0,.249,0],[0,.251,0],.042,.042,GK.GLASS,12);
   return reach;
 }
 
-// every body has a tool bag by its hand; which part is in it changes from night to night
 export function buildToolBag(b, P, i, hx, hz) {
-  const A = KIND.SHARD;
-  P(hx, 0, hz, 0, 0.4 + i, 0);
-  b.box(0.3, 0.3, 0.16, A, { bottom: true }); // a canvas tool bag
-  P(hx, 0.3, hz, 0, 0.4 + i, 0);
-  b.limb([-0.1, 0, 0], [0, 0.12, 0], 0.012, 0.012, A, 3);
-  b.limb([0, 0.12, 0], [0.1, 0, 0], 0.012, 0.012, A, 3);
+  const yaw = .4+i;
+  P(hx,.013,hz,0,yaw);
+  b.taper(.359,.223,.326,.18,.211,KIND.SHARD);
+  b.limb([-.16,.21,0],[.16,.21,0],.091,.091,GK.CANVAS,9);
+  for (const side of [-1,1]) {
+    const x = side*.106;
+    b.limb([x,0,.115],[x,.236,.092],.018,.018,GK.WOODDARK);
+    b.limb([x,.137,.108],[x,.174,.108],.026,.026,GK.TIN);
+    b.limb([x,.222,.08],[x,.316,0],.015,.015,GK.WOODDARK);
+    b.limb([x,.222,-.08],[x,.316,0],.015,.015,GK.WOODDARK);
+    b.limb([x,.01,-.115],[x,.234,-.092],.018,.018,GK.WOODDARK);
+    b.limb([x*1.65,.029,0],[x*1.65,.171,0],.064,.058,GK.CANVAS,7);
+  }
+  b.limb([-.115,.316,0],[.115,.316,0],.023,.023,KIND.SHARD,8);
 }
 
 // the flare gun someone brought and never fired: a fat-barrelled pistol lying on its side, and its two
@@ -248,8 +337,12 @@ export class Objectives {
     const r = new RNG(c.seed);
     b.reset();
     const P = placer(b, c.x, y, c.z, c.yaw);
-    const reach = buildCorpse(b, P, r);
+    const pool = new BloodPool();
+    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    const reach = buildCorpse(b, P, r, (dx,dz) =>
+      world.terrain.height(c.x + cs*dx + sn*dz, c.z - sn*dx + cs*dz) - y, pool);
     const mesh = new THREE.Mesh(b.toGeometry(), this.g.world.material);
+    pool.bind(mesh.geometry);
     mesh.matrixAutoUpdate = false;
     this.g.scene.add(mesh);
 
@@ -275,7 +368,7 @@ export class Objectives {
       this.g.scene.add(gun);
     }
     // world position of the body's centre (for distances / sounds)
-    return { site, x: c.x, z: c.z, y, mesh, item, gun, k: -1, searched: false, revealed: false, flies: null };
+    return { site, pool, x: c.x, z: c.z, y, mesh, item, gun, k: -1, searched: false, revealed: false, flies: null };
   }
 
   _buildGlow(scene, site) {
@@ -305,7 +398,9 @@ export class Objectives {
       paid: false, broken: false, breakRev: 0, ranAt: -99, // (2.1q: a running engine can be beaten stopped)
       lamp: 0, flick: 0, hum: null, beaconT: 1.5 + k, clankT: 0.5, sparkT: 1.5,
     }));
+    this.contacts = new WeakMap();
     for (const body of this.bodies) {
+      body.pool?.reset();
       body.k = this.chain.indexOf(this.sites.indexOf(body.site));
       body.searched = false;
       body.revealed = false;
@@ -451,6 +546,30 @@ export class Objectives {
     else if (voice.level) voice.level(0.25 + 0.75 * k);
   }
 
+  // Capture entry even when a long stride straddles the whole puddle.
+  // Local and remote contacts are cosmetic and never introduce AI noise.
+  bloodContact(p, step, landing) {
+    if (!this.contacts) return;
+    const prev = this.contacts.get(p);
+    if (!p.alive || p.air || p.grounded === false || p.swimming) {
+      this.contacts.delete(p);
+      return;
+    }
+    for (const body of this.bodies) {
+      if (!body.mesh.visible || Math.abs(p.x-body.x)>1.3 || Math.abs(p.z-body.z)>1.4 ||
+          Math.abs(p.y-body.y)>.25 || !body.pool.contains(p.x,p.z)) continue;
+      if (!landing && prev?.pool===body.pool && (!step || this.g.time-prev.time<.15)) return;
+      if (!landing && !step && !(p.speed>.18)) return;
+      const power = landing ? .64+.36*landing.k : step?.intensity ?? (p.crouching ? .15 : p.sprinting ? .88 : .43);
+      this.contacts.set(p,{pool:body.pool,time:this.g.time});
+      body.pool.strike(p.x,body.y,p.z,power,p.vx,p.vz);
+      this.g.audio.bloodStep?.(p.x,body.y,p.z,power);
+      return true;
+    }
+    this.contacts.delete(p);
+    return false;
+  }
+
   // ---------------- per frame ----------------
   update(dt, night) {
     const game = this.g;
@@ -458,6 +577,7 @@ export class Objectives {
     const ears = game.ears();
     const audio = game.audio;
 
+    for (const body of this.bodies) body.pool?.advance(dt);
     // lamps + hum
     for (const g of this.gens) {
       let want = g.running || (g.k === 0 && this.morningOn) ? 1 : 0;

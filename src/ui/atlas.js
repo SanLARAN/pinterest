@@ -118,6 +118,7 @@ export class Atlas {
   }
 
   close() {
+    if ($('atlasFull')?.open) $('atlasFull').close();
     if (!this.shown) return;
     this.shown = false;
     this._stopSounds();
@@ -140,7 +141,7 @@ export class Atlas {
   // the main loop calls this every frame while the atlas is open
   frame(dt) {
     if (!this.shown) return;
-    if (this.spec) {
+    if (this.spec && !this.viewingArt) {
       // A plate that throws on its own frame is a black page and nothing else — the text beside it
       // still reads. Count the failures and put the specimen down rather than retrying it forever.
       try {
@@ -177,7 +178,7 @@ export class Atlas {
 
   // your voice (menu mic) reaches the plate too
   ping() {
-    if (this.shown && this.spec && !this.busy) this.spec.ping();
+    if (this.shown && this.spec && !this.viewingArt && !this.busy) this.spec.ping();
   }
 
   // a red dot by the menu link: something new to read
@@ -274,7 +275,7 @@ export class Atlas {
     } else {
       // front: the plate you were looking at (a still of it). under it: the previous plate. back: its text
       const capEl = $('atlasCap');
-      front.innerHTML = this._leftFace(this.spec ? this.spec.snapshot() : '', { cls: capEl.className, html: capEl.innerHTML }, $('atlasPnoL').textContent);
+      front.innerHTML = this._leftFace(this.viewingArt ? $('atlasPicture').firstElementChild.src : this.spec ? this.spec.snapshot() : '', { cls: capEl.className, html: capEl.innerHTML }, $('atlasPnoL').textContent);
       this.i = i;
       this._renderLeft();
       this._renderRight(back);
@@ -362,8 +363,28 @@ export class Atlas {
     const n = this.i;
     const plate = $('atlasPlate');
     const cap = $('atlasCap');
-    let plateOk = !!this.spec;
-    if (this.spec) {
+    const beast = p.id === 'contents' && this._bookOfPage().id === 'forest' ? 'listener' : p.chapter === 'beasts' ? p.id : null;
+    const picture = $('atlasPicture');
+    const mode = $('atlasMode');
+    this.viewingArt = !!beast && (!this.preferModel || !this.spec) && !this.failedArt?.has(beast);
+    picture.hidden = !this.viewingArt;
+    mode.hidden = !beast || !this.spec || !!this.failedArt?.has(beast);
+    mode.textContent = this.viewingArt ? T.ui.model3d : T.ui.portrait;
+    plate.classList.toggle('illustrated', this.viewingArt);
+    if (this.viewingArt) {
+      const img = picture.firstElementChild;
+      img.alt = T.entries[beast].name;
+      picture.title = T.ui.enlarge;
+      picture.setAttribute('aria-label', T.ui.enlarge + ' · ' + img.alt);
+      img.onerror = () => {
+        (this.failedArt ||= new Set()).add(beast);
+        if (this.shown && this._page().id === p.id) this._renderLeft();
+      };
+      img.src = new URL(`atlas/${beast}.webp`, document.baseURI).href;
+      picture.style.backgroundImage = `url("${img.src}")`;
+    }
+    let plateOk = !!this.spec || this.viewingArt;
+    if (this.spec && !this.viewingArt) {
       try {
         this.spec.show(this._model(p.id));
       } catch (e) {
@@ -781,11 +802,31 @@ export class Atlas {
     this.soundUntil = performance.now() + dur * 1000;
     const b = this.el.querySelector('.ent-sound');
     if (b) b.classList.add('playing');
-    if (this.spec) this.spec.react();
+    if (this.spec && !this.viewingArt) this.spec.react();
   }
 
   // ---------------- input ----------------
   _bind() {
+    const full = $('atlasFull');
+    $('atlasMode').addEventListener('click', () => {
+      if (this.busy) return;
+      this.preferModel = this.viewingArt;
+      this._renderLeft();
+    });
+    $('atlasPicture').addEventListener('click', () => {
+      if (this.busy) return;
+      const src = $('atlasPicture').firstElementChild;
+      full.firstElementChild.src = src.src;
+      full.firstElementChild.alt = src.alt;
+      full.lastElementChild.setAttribute('aria-label', this._T().ui.close);
+      full.showModal();
+    });
+    full.addEventListener('click', () => full.close());
+    window.addEventListener('keydown', (e) => {
+      if (!full.open) return;
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape') { e.preventDefault(); full.close(); }
+    }, true);
     this.el.addEventListener('click', (e) => {
       const bk = e.target.closest('[data-book]');
       if (bk) {
@@ -858,6 +899,7 @@ export class Atlas {
         }
         case 'KeyS':
         case 'Space': {
+          if (e.code === 'Space' && e.target.closest?.('button')) return;
           e.preventDefault();
           const E = ENTRIES[this._page().id];
           if (E && E.sound) this.playSound(E.sound);

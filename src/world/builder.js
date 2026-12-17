@@ -20,6 +20,7 @@ export const KIND = {
   TRAIL: 54, TRAIL_GRASS: 55, TRAIL_RUT: 56,
   BIRCH: 57,
   FILAMENT: 60,
+  BLOOD: 61, STAIN: 62,
   CANOPY: 59, // replaced by individual boughs in the near field
   CROWN: 58, // foliage moved by wind, shaded as LEAF
 };

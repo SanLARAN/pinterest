@@ -81,7 +81,7 @@ try {
   }));
   check('patch notes are anchored in the footer',await A.page.$eval('#news',e=>e.parentElement.classList.contains('menu-foot')));
   check('social portrait replaces the Profile text link',await A.page.evaluate(()=>!!document.querySelector('#socialDock #btnAccount canvas')&&!document.querySelector('.menu-links #btnAccount')));
-  check('major forest has five huts, 26 cabinets and one parts-map source',await A.page.evaluate(()=>{const H=window.__hush;return H.world.doors.length===6&&H.world.cabinets.length===26&&H.world.trails.routes.length===20&&H.game.partMap.locations.length===4}));
+  check('major forest has five huts, 26 cabinets and one parts-map source',await A.page.evaluate(()=>{const H=window.__hush;return H.world.doors.length===6&&H.world.cabinets.length===26&&H.world.trails.routes.length===23&&H.game.partMap.locations.length===4}));
   check('grass fills independent field chunks, not only path borders',await A.page.evaluate(()=>window.__hush.world.grass.tufts>100000&&window.__hush.world.grass.meshes.length===225));
   check('Zarya has its local engine, seven fixtures and a wall-mounted medicine cabinet',await A.page.evaluate(()=>{const w=window.__hush.world;return w.sites.length===5&&w.zarya.generator.id==='zarya-local'&&w.zarya.lights.length===7&&w.cabinets.find(c=>c.id==='zarya:aid').wallMounted}));
   await A.page.evaluate(async () => { const h = window.__hush; h.audio.init(); await h.mic.start(h.audio); });

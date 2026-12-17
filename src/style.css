@@ -499,6 +499,9 @@ body.touch.playing #touch { display: block; }
 #tPing { right: calc(24px + var(--safe-r)); bottom: calc(26px + var(--safe-b)); width: 92px; height: 92px; font-size: 12px; }
 #tStone { right: calc(132px + var(--safe-r)); bottom: calc(20px + var(--safe-b)); width: 62px; height: 62px; }
 #tCrouch { right: calc(40px + var(--safe-r)); bottom: calc(132px + var(--safe-b)); width: 56px; height: 56px; }
+#tMapZoom { display: none; left: calc(19px + var(--safe-l)); top: calc(62px + var(--safe-t)); width: 52px; height: 52px; font-size: 24px; }
+body.reading-map #tMapZoom { display: grid; place-items: center; background: var(--panel); color: var(--bone); }
+body.reading-map :is(#crosshair,#intro,#hint,#lockHint,#use) { visibility: hidden; }
 #tJump { right: calc(108px + var(--safe-r)); bottom: calc(184px + var(--safe-b)); width: 52px; height: 52px; font-size: 9px; letter-spacing: 0.08em; }
 body.qte #tJump, body.spectating #tJump, body.in-car #tJump { display: none !important; }
 #tUse { display: none; right: calc(136px + var(--safe-r)); bottom: calc(102px + var(--safe-b)); width: 70px; height: 70px; border-color: rgba(214, 160, 76, 0.5); color: var(--amber); }
@@ -949,6 +952,23 @@ body.coop .voice-list.show { display: flex; }
   border: 1px solid rgba(214, 205, 192, 0.2); box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.6);
 }
 .plate:active { cursor: grabbing; }
+.plate.illustrated :is(.plate-gl, .plate-ruler, .plate-hint) { visibility: hidden; }
+.plate.illustrated .plate-fx { background: radial-gradient(ellipse at 50% 45%, transparent 52%, rgba(0,0,0,.68)); }
+.plate-picture { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; cursor: zoom-in; background: #070808 center / cover; }
+.plate-picture::before { content: ''; position: absolute; inset: -22px; background: inherit; filter: blur(20px) brightness(.32); }
+.plate-picture img { position: relative; width: 100%; height: 100%; object-fit: contain; }
+#atlasMode {
+  position: absolute; z-index: 3; left: 18px; top: 16px; padding: 9px 13px;
+  color: var(--bone); font: inherit; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+  border: 1px solid rgba(214,205,192,.45); background: rgba(8,10,11,.85); cursor: pointer;
+}
+#atlasMode:is(:hover, :focus-visible) { border-color: var(--amber); color: var(--amber); }
+#atlasMode:not([hidden]) ~ .plate-hint { top: 60px; }
+#atlasFull { padding: 0; border: none; background: transparent; cursor: zoom-out; max-width: 100vw; max-height: 100dvh; margin: auto; }
+#atlasFull::backdrop { background: rgba(3,4,5,.95); }
+#atlasFull img { display: block; max-width: 100vw; max-height: 100dvh; object-fit: contain; }
+#atlasFull button { position: absolute; right: 12px; top: 12px; color: var(--bone); border: 1px solid var(--ash); background: #070808cc; width: 42px; height: 42px; font-size: 24px; cursor: pointer; }
+@media (max-width: 720px) { #atlasMode { left: 9px; top: 9px; font-size: 10px; padding: 9px 7px; } }
 .plate-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .plate-fx {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
@@ -1682,12 +1702,15 @@ body.reel-open .panel.over-panel { filter: blur(1px) brightness(0.5); }
 .settings-note { grid-column: 1 / -1; display: block; margin: -4px 0 4px; font-size: 12px; color: var(--amber); }
 .settings-note[hidden] { display: none; }
 
-/* (3.1q) the splash: a line in the dark before the piano, and a faint «skip» while it plays */
-.splash-ui { position: fixed; inset: 0; z-index: 60; pointer-events: none; font-family: 'JetBrains Mono', monospace; }
+/* Pre-menu film. Never crop the title or stretch the letterbox. */
+.splash-ui video { width: 100%; height: 100%; object-fit: contain; }
+.splash-ui.gate video { opacity: .35; }
+.splash-ui.gate { cursor: pointer; }
+.splash-ui { position: fixed; inset: 0; z-index: 60; background: #000; font-family: 'JetBrains Mono', monospace; }
 .splash-line { position: absolute; left: 0; right: 0; top: 62%; text-align: center; color: var(--bone); opacity: 0;
   letter-spacing: 0.32em; font-size: 13px; text-transform: uppercase; transition: opacity 1.2s ease; }
-.splash-ui.gate .splash-line { opacity: 0.55; animation: splash-breathe 3.2s ease-in-out infinite; }
-.splash-skip { position: absolute; right: 22px; bottom: 18px; color: var(--ash); opacity: 0.38; font-size: 11px; letter-spacing: 0.18em; }
+.splash-ui.gate .splash-line { opacity: 1; top: 50%; animation: splash-breathe 3.2s ease-in-out infinite; }
+.splash-skip { position: absolute; right: 16px; bottom: 12px; color: var(--ash); background: transparent; padding: 14px; cursor: pointer; border: 0; font-size: 11px; letter-spacing: 0.18em; }
 @keyframes splash-breathe { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .splash-ui.gate .splash-line { animation: none; } }
 

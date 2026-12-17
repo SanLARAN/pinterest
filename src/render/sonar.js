@@ -546,6 +546,17 @@ void main() {
     dayC = weather(dayC, uv, k, detail, gloss);
   #endif
   float pool = 0.;
+  // Damp centre and oxidised fringe. Only lamps and daylight feed the wet reflection.
+  if (k==61 || k==62) {
+    vec3 grain = textureLod(uPrint, vWorld.xz*1.32, 0.).rgb;
+    float clot = smoothstep(.34,.72,grain.r + .12*grain.b);
+    if(k==62 && vBary.x < .19 + .52*(grain.b-.44) + .21*(grain.g-.51)) discard;
+    base = k==61 ? vec3(.79,.071,.044) : vec3(.42,.046,.023);
+    dayC = mix(vec3(.157,.007,.004),vec3(.043,.002,.001),clot);
+    dayC *= k==61 ? .95 + grain.g*.45 : .55 + grain.b*.48;
+    gloss = k==61 ? .93 - .58*clot : .065;
+    pool = k==61 ? .91 : .1;
+  }
   bool ground = k==0 || k==54 || k==56;
   if (ground && uSoilScale > 0. && detail > .001) {
     vec4 soil = textureLod(uSoil, vWorld.xz*uSoilScale+.5, 0.);
@@ -620,7 +631,7 @@ void main() {
   // scanned, not drawn: lines break into grainy dashes
   float dash = hash13(floor(vWorld * 9.0));
   edge *= 0.4 + 0.6 * smoothstep(0.12, 0.62, dash);
-  if (k == 54 || k == 56) edge = 0.0;
+  if (k == 54 || k == 56 || k == 61 || k == 62) edge = 0.0;
   if (k == 0) edge *= .055;
   if (k == 55) edge *= .12;
 
@@ -772,6 +783,7 @@ void main() {
   }
   // Negative alpha is reserved for a lit, shallow pool in the HDR target.
   float mirror = pool*detail*max(uDawn,nat)*(.25+.58*fresnel)*(1.-smoothstep(10.,23.,camD));
+  if (k==61 && mirror>.01) mirror=1.+min(.74,mirror*1.4);
   gl_FragColor = vec4(col * (1.0 - shade), mirror>.01 ? -mirror : 1.0-nat*.95);
 }
 `;

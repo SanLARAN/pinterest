@@ -299,6 +299,22 @@ export class Escape {
   // somewhere clear in a landmark — not by a generator or the body beside one (their E would get in the way)
   _spot(L, rng) {
     const world = this.g.world;
+    // The usual search stops at L.r - 2 (29 m), exactly where the
+    // exclusion zone around this lake ends. Its fallback was on the lakebed.
+    // Use dry land either side of the west landing, clear of the boardwalk.
+    if (L.id === 'lake' && world.lake) {
+      const bank = Math.max(L.r, world.lake.r + 2);
+      const side = rng.next() < .5 ? -1 : 1;
+      const offset = rng.next()*Math.PI*2;
+      for(let i=0;i<48;i++) {
+        const a = offset+i*2.399963;
+        const x = L.x-bank-1.6+Math.cos(a)*1.45;
+        const z = L.z+side*(i%2 ? -1 : 1)*(5.4+Math.sin(a)*2.7);
+        if (world.col.free(x,z,.95) && !world.water?.depth(x,z) &&
+            world.terrain.height(x,z)>world.lake.y+.15) return {x,z};
+      }
+      return world._freeSpot(L.x-bank-5,L.z,1.8,3.8,.95,rng);
+    }
     const near = [];
     for (const site of world.sites || []) near.push([site.x, site.z], [site.corpse.x, site.corpse.z]);
     for (let k = 0; k < 60; k++) {

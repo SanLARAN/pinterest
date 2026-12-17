@@ -11,6 +11,7 @@ import { lakeSurface } from './lake.js';
 import { Collision } from './collision.js';
 import { ForestTrails } from './trails.js';
 import { Conifers } from './conifers.js';
+import { fieldSites } from './fieldSites.js';
 import { Footing } from './footing.js';
 import { Meadow } from './meadow.js';
 import { Undergrowth } from './undergrowth.js';
@@ -246,6 +247,7 @@ export class World {
     this.genTrees(rng);
     if(this.material.uniforms?.uSoil) this.conifers=new Conifers(this,this.canopyTrees);
     this.genScatter(rng);
+    fieldSites(this);
     this.navigation=new ForestNavigation(this);
     this.buildChunks();
     this.grass=new Meadow(this).generate();

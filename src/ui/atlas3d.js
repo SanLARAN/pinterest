@@ -67,6 +67,7 @@ void main() {
     k = 36;
   }
   if (beam) k = 11;
+  if (k == 61 || k == 62) k = 7;
   vec3 base = k < 12 ? KC[min(k, 11)] : xNight(k);
   float facing = abs(dot(N, V));
 

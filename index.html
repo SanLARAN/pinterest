@@ -88,6 +88,7 @@
       <div id="peekZone"></div>
       <div id="joyZone"></div>
       <div id="lookZone"></div>
+      <button id="tMapZoom" class="tbtn" type="button">±</button>
       <div id="joyBase"><div id="joyKnob"></div></div>
       <button id="tPing" class="tbtn big"><span data-i18n="touchPing">ЭХО</span></button>
       <button id="tCrouch" class="tbtn"><span data-i18n="touchCrouch">ТИХО</span></button>
@@ -350,6 +351,9 @@
         <div class="spread">
           <section class="page page-l" id="atlasLeft">
             <div class="plate" id="atlasPlate">
+              <button type="button" class="plate-picture" id="atlasPicture" hidden><img alt="" draggable="false"></button>
+              <button type="button" id="atlasMode" hidden></button>
+              <dialog id="atlasFull"><img alt=""><button type="button">×</button></dialog>
               <div class="plate-fx"></div>
               <i class="pc tl"></i><i class="pc tr"></i><i class="pc bl"></i><i class="pc br"></i>
               <div class="plate-hint" id="atlasHint"></div>

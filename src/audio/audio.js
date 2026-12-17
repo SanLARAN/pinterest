@@ -3,6 +3,7 @@
 // something inhales behind you, then the hit — voices come from a crude vocal-tract synth
 // (buzz/noise -> formant resonances), so screams and whispers sound like throats, not oscillators.
 // After a death the world goes muffled, your ears ring, and your heart slows to nothing.
+import { bootBuffer, shelterAt } from './foley.js';
 import { settings } from '../core/storage.js';
 import { getLang } from '../core/i18n.js';
 
@@ -498,6 +499,7 @@ export class AudioEngine {
     if (!this.ready) return;
     const t = this.now;
     const o = dest || this.sfx;
+    this._noiseBurst(t+.061,{f:1420,q:1.25,a:.001,d:.034,gain:.115*gain,dest:o});
     this._noiseBurst(t, { f: 4200, q: 3, a: 0.0006, d: 0.012, gain: 0.22 * gain, dest: o });
     this._tone(t + 0.012, { f: 2350, fEnd: 2240, a: 0.003, d: 0.2, gain: 0.15 * gain, rev: 0.55, dest: o });
     this._tone(t + 0.012, { f: 4700, fEnd: 4480, a: 0.002, d: 0.08, gain: 0.035 * gain, dest: o });
@@ -648,29 +650,45 @@ export class AudioEngine {
     this._noiseBurst(t0, { f: 7000, q: 1, a: 0.01, d: 0.5, gain: 0.08, type: 'highpass' });
   }
 
+  _boot(surface, intensity, dest, scale=1) {
+    const cache = this.boots ||= new Map();
+    const key = surface || 'moss';
+    if (!cache.has(key)) cache.set(key,[]);
+    const rows = cache.get(key);
+    if(rows.length<4) rows.push(bootBuffer(this.ctx,key));
+    const source=this.ctx.createBufferSource();
+    source.buffer=rows.length<4 ? rows.at(-1) : rows[Math.floor(Math.random()*4)];
+    source.playbackRate.value=.88+Math.random()*.19+intensity*.068;
+    const out=this._gain(scale*(.045+intensity*.48));
+    source.connect(out);
+    this._out(out,dest,.035);
+    source.start(this.now);
+  }
+
   footstep(intensity = 0.5, dest = null, surface = null) {
     if (!this.ready) return;
-    const t = this.now;
-    const o = dest || this.sfx;
-    const k = .82 + Math.random()*.36;
-    const accent = (delay,f,d,gain,q=1.6) => this._noiseBurst(t+delay, { f:f*k, q, a:.003, d, gain:gain*intensity, dest:o });
-    if (surface === 'gravel') {
-      for (let i=0;i<4;i++) accent(.024*i,2150+Math.random()*2400,.038,.23-i*.035,3);
-    } else if (surface === 'needles') {
-      accent(.01,3600,.08,.19);
-      accent(.063,5450,.09,.11);
-    } else if (surface === 'puddle' || surface === 'mud') {
-      accent(.02,410,.13,.31);
-      accent(.09,1120,.1,.19,3.8);
-      if (surface === 'puddle') accent(.012,3900,.22,.23,.7);
-    } else if (surface === 'concrete' || surface === 'plank') {
-      this._tone(t,{f:surface==='plank'?222:164,fEnd:104,a:.001,d:.11,gain:.21*intensity,dest:o});
-      accent(.002,2180,.035,.28);
+    let out=dest;
+    if(!out) {
+      this.bootSide=-(this.bootSide || 1);
+      out=this._stereo(this.bootSide*.102);
+      out.connect(this.sfx);
     }
-    const f = (surface==='mud' || surface==='moss' ? 510 : 950)*k;
-    this._noiseBurst(t, { f, q: 0.9, a: 0.002, d: 0.06 + intensity * 0.06, gain: 0.12 + intensity * 0.3, dest: o });
-    this._noiseBurst(t + 0.02, { f: f * 2.4, q: 2, a: 0.004, d: 0.05, gain: 0.04 + intensity * 0.08, dest: o });
-    if (intensity > 0.6) this._tone(t, { f: 95, fEnd: 55, a: 0.002, d: 0.08, gain: 0.25 * intensity, dest: o });
+    this._boot(surface,intensity,out);
+  }
+
+  bloodStep(x,y,z,power) {
+    if(!this.ready) return;
+    const p=this._panner(x,y+.13,z,1.7,1.08);
+    p.connect(this.sfx);
+    this._boot('blood',power,p,.58);
+    // Air escapes in quick, uneven bursts, then the tread releases.
+    for(let i=0;i<5;i++) {
+      const t=this.now+.033+i*.029+Math.random()*.022;
+      const f=310+Math.random()*690;
+      this._tone(t,{f,fEnd:f*1.63,a:.002,d:.036+Math.random()*.036,gain:.047*power,dest:p});
+      this._noiseBurst(t,{f:f*1.89,fEnd:f*3,q:2,a:.003,d:.052,gain:.104*power,dest:p});
+    }
+    this._noiseBurst(this.now+.015,{f:1280,fEnd:280,q:.77,a:.008,d:.153,gain:.21*power,dest:p});
   }
 
   // (4.0) the undergrowth around your legs: leaves dragging over cloth (a soft band of noise that swells and dies
@@ -1914,19 +1932,104 @@ export class AudioEngine {
   }
 
   // ---------- ambience ----------
+  // Decorrelated treetops and the wash of the near shore. All layers share
+  // the existing ambience duck, stun and pause ramps.
+  _outdoors(t) {
+    const air=this._filter('lowpass',11500,.46);
+    air.connect(this.amb);
+    const wind=this._gain(1);
+    wind.connect(air);
+    for(const side of [-1,1]) {
+      const leaf=this._noise(this.pink);
+      leaf.playbackRate.value=side<0 ? .813 : 1.16;
+      const hiss=this._filter('bandpass',side<0?2600:3430,.67);
+      const volume=this._gain(.074);
+      leaf.connect(hiss).connect(volume).connect(this._stereo(side*.82)).connect(wind);
+      for(const speed of [.078,.17]) {
+        const lfo=this._osc('sine',speed+side*.014);
+        lfo.connect(this._gain(.032)).connect(volume.gain);
+        lfo.start(t);
+      }
+      leaf.start(t,side<0?0:1.55);
+    }
+    const shore=this._gain(0), pan=this._stereo(0);
+    const surge=this._noise(this.pink), wash=this._gain(.27);
+    const lap=this._osc('sine',.34);
+    lap.connect(this._gain(.18)).connect(wash.gain);
+    surge.connect(this._filter('bandpass',1280,.56)).connect(wash).connect(shore);
+    shore.connect(pan).connect(air);
+    surge.start(t); lap.start(t);
+    // Two short, filtered wall returns for nearby actions. No feedback loop.
+    const walls=this._gain(0);
+    this.sfx.connect(this._filter('lowpass',4300,.52)).connect(walls);
+    for(const side of [-1,1]) {
+      const delay=this.ctx.createDelay(.1);
+      delay.delayTime.value=side<0?.016:.029;
+      walls.connect(delay).connect(this._stereo(side*.71)).connect(this.pauseGain);
+    }
+    this.forestMix={air,wind,shore,pan,walls,next:0,waterAt:0,fireAt:0,treesAt:t+1.5};
+    return wind;
+  }
+
+  forestSound(world, danger=0, heat=0) {
+    const n=this.forestMix;
+    if (!n || !world || world.mapId!=='forest' || this.now<n.next) return;
+    const t=this.now, {x,y,z}=this.listener, L=world.lake;
+    n.next=t+.11;
+    const shelter=shelterAt(world.landmarks,x,z);
+    const lake=L ? 1-sstep(2,20,Math.max(0,Math.hypot(L.x-x,L.z-z)-L.r)) : 0;
+    const room=1-.6*shelter, space=room*(1-.59*danger);
+    n.walls.gain.setTargetAtTime(shelter*.12,t,.095);
+    n.air.frequency.setTargetAtTime(13100-11700*shelter,t,.15);
+    n.wind.gain.setTargetAtTime(space*(this.morning?1.38:.97),t,.33);
+    n.shore.gain.setTargetAtTime(lake*space,t,.5);
+    n.pan.pan.setTargetAtTime(L?.r ? .66*this.panOf(L.x,L.z) : 0,t,.22);
+    if (lake>.04 && t>=n.waterAt) {
+      const a=Math.atan2(z-L.z,x-L.x)+(Math.random()-.5)*.49;
+      const d=Math.min(L.r,Math.hypot(x-L.x,z-L.z));
+      const pn=this._panner(L.x+d*Math.cos(a),L.y,L.z+d*Math.sin(a),4,.89);
+      pn.connect(this.amb);
+      this._noiseBurst(t,{buf:this.pink,f:860,fEnd:3560,a:.22,d:.97,gain:.41*lake*space,q:.65,dest:pn});
+      for(let j=0;j<4;j++) {
+        const f=310+Math.random()*800;
+        this._tone(t+.22+j*.073,{f,fEnd:f*1.72,a:.006,d:.061,gain:.015*lake*space,dest:pn});
+      }
+      n.waterAt=t+.8+Math.random()*1.8;
+    }
+    if (heat>.015 && Math.hypot(x,z)<13 && t>=n.fireAt) {
+      const fire=this._panner(0,world.terrain.height(0,0)+.46,0,2,.98);
+      fire.connect(this.amb);
+      const amp=(.35+Math.random()*.65)*space*Math.min(1,heat);
+      this._noiseBurst(t,{buf:this.brown,f:320,a:.07,d:.53,gain:.34*amp,dest:fire});
+      for(let j=0;j<3;j++)
+        this._noiseBurst(t+Math.random()*.36,{f:1400+Math.random()*4600,q:1.6,a:.0007,d:.024+Math.random()*.032,gain:.134*amp,dest:fire});
+      n.fireAt=t+.17+Math.random()*.7;
+    }
+    if(t>=n.treesAt) {
+      const a=Math.random()*Math.PI*2;
+      const tree=this._panner(x+8*Math.cos(a),y+4,z+8*Math.sin(a),5,1.1);
+      tree.connect(n.air);
+      for (let j=0;j<3;j++) {
+        this._noiseBurst(t+j*.31,{buf:this.pink,f:2370+j*736,q:.62,a:.31,d:1.35,gain:.22*space,dest:tree});
+      }
+      n.treesAt=t+3+Math.random()*6.2;
+    }
+  }
+
   startAmbience() {
     if (!this.ready || this.ambOn) return;
     this.ambOn = true;
     const t = this.now;
+    const wind=this._outdoors(t);
     // wind
     const wn = this._noise(this.brown);
     const wf = this._filter('bandpass', 380, 0.6);
-    const wg = this._gain(0.3);
+    const wg = this._gain(.162);
     const lfo = this._osc('sine', 0.07); const lfoG = this._gain(170);
     lfo.connect(lfoG).connect(wf.frequency);
-    const lfo2 = this._osc('sine', 0.113); const lfo2G = this._gain(0.18);
+    const lfo2 = this._osc('sine', 0.113); const lfo2G = this._gain(.072);
     lfo2.connect(lfo2G).connect(wg.gain);
-    wn.connect(wf).connect(wg).connect(this.amb);
+    wn.connect(wf).connect(wg).connect(wind);
     wn.start(t); lfo.start(t); lfo2.start(t);
     // high whistle through branches
     const hn = this._noise(this.pink);
@@ -1934,10 +2037,10 @@ export class AudioEngine {
     const hg = this._gain(0.05);
     const hl = this._osc('sine', 0.05); const hlG = this._gain(400);
     hl.connect(hlG).connect(hf.frequency);
-    hn.connect(hf).connect(hg).connect(this.amb);
+    hn.connect(hf).connect(hg).connect(wind);
     hn.start(t); hl.start(t);
     // low drone
-    const dg = this._gain(0.07);
+    const dg = this._gain(.022);
     const dl = this._filter('lowpass', 240, 0.7);
     dl.connect(dg).connect(this.amb);
     [41.2, 41.75, 82.9].forEach((f, i) => {
@@ -1976,7 +2079,7 @@ export class AudioEngine {
     this.amb.gain.setTargetAtTime(level, t, 0.8);
     const n = this.ambNodes;
     if (!n) return;
-    n.dg.gain.setTargetAtTime(0.06 + dread * 0.12, t, 1.5);
+    n.dg.gain.setTargetAtTime(this.morning ? 0 : .021 + dread * .107, t, 1.5);
     n.tg.gain.setTargetAtTime(sstep(0.2, 0.9, dread) * 0.06, t, 0.9);
     n.tlp.frequency.setTargetAtTime(420 + dread * 1500, t, 1.0);
     n.sub.gain.setTargetAtTime(dread * dread * 0.16, t, 0.8);
@@ -2120,7 +2223,7 @@ export class AudioEngine {
     const n = this.ambNodes;
     if (n) {
       n.dg.gain.cancelScheduledValues(t);
-      n.dg.gain.setTargetAtTime(on ? 0 : 0.07, t, on ? 0.2 : 2.5);
+      n.dg.gain.setTargetAtTime(on ? 0 : .021, t, on ? 0.2 : 2.5);
       n.tg.gain.setTargetAtTime(0, t, 0.3);
       n.sub.gain.setTargetAtTime(0, t, 0.3);
     }
@@ -2915,15 +3018,6 @@ export class AudioEngine {
     for (let i = 0; i < 4; i++) this._noiseBurst(t + i * 0.06 + Math.random() * 0.04, { type: 'bandpass', f: 2600 + Math.random() * 2400, q: 1.2, a: 0.004, d: 0.05 + Math.random() * 0.05, gain: 0.16, dest: o });
   }
 
-  // the generator's starter cord: a rip of rope, the engine coughing over (k = 1: the pull that catches)
-  cordPull(x, y, z, k = 0.6) {
-    if (!this.ready) return;
-    const t = this.now, o = this._far(x, y, z, 4, 0.8, 0.3);
-    this._noiseBurst(t, { type: 'bandpass', f: 900, fEnd: 2200, q: 2, a: 0.01, d: 0.28, gain: 0.32, dest: o }); // the rope
-    for (let i = 0; i < (k >= 1 ? 6 : 3); i++) this._tone(t + 0.18 + i * 0.07, { type: 'sawtooth', f: 48 + i * 4, fEnd: 40, a: 0.004, d: 0.06, gain: 0.22 * k, dest: o }); // the pistons
-    if (k >= 1) this._noiseBurst(t + 0.25, { buf: this.brown, type: 'lowpass', f: 300, a: 0.01, d: 0.5, gain: 0.5, dest: o });
-  }
-
   // the bog gate's two leaves swinging open: old hinges, a long groan, wood knocking at the end
   gateSwing(x, y, z) {
     if (!this.ready) return;
@@ -3010,12 +3104,17 @@ export class AudioEngine {
     pn.connect(this.sfx);
     const rs = this._gain(0.4); pn.connect(rs); rs.connect(this.revSend);
     // starter whine, two coughs, then it catches
+    for(let j=0;j<9;j++) {
+      const at=t+.14+j*.099-j*j*.0043;
+      this._noiseBurst(at,{buf:this.brown,f:167+j*18,q:.89,a:.002,d:.098,gain:.43,dest:pn});
+      this._noiseBurst(at+.018,{f:1630,q:1.58,a:.001,d:.034,gain:.118,dest:pn});
+    }
     const st = this._osc('sawtooth', 170);
     st.frequency.exponentialRampToValueAtTime(420, t + 0.6);
     const sbp = this._filter('bandpass', 900, 2);
     const sg = this._gain(0);
     st.connect(sbp).connect(sg).connect(pn);
-    this._env(sg, t, 0.04, 0.22, 0.12, 0.45);
+    this._env(sg, t, 0.04, 0.115, 0.12, 0.45);
     st.start(t); st.stop(t + 0.7);
     [0.22, 0.46].forEach((d) => this._noiseBurst(t + d, { buf: this.brown, type: 'lowpass', f: 320, a: 0.005, d: 0.16, gain: 1.6, dest: pn }));
     this._noiseBurst(t + 0.68, { buf: this.brown, type: 'lowpass', f: 420, a: 0.004, d: 0.3, gain: 2.0, dest: pn });
@@ -3144,6 +3243,9 @@ export class AudioEngine {
     const pn = this._panner(x, y, z, 2.5, 1.1);
     pn.connect(this.sfx);
     this._noiseBurst(t, { type: 'bandpass', f: 1100, fEnd: 3600, q: 2, a: 0.03, d: 0.18, gain: 0.5, dest: pn }); // the cord zips out
+    for(let j=0;j<6;j++) {
+      this._noiseBurst(t+.041+j*.016+j*j*.002,{f:2180-j*140,q:2.6,a:.001,d:.029,gain:.21,dest:pn});
+    }
     if (ok) return; // genStart takes it from here
     for (let i = 0; i < 4; i++) {
       this._noiseBurst(t + 0.18 + i * 0.075, { buf: this.brown, type: 'lowpass', f: 300, a: 0.004, d: 0.07, gain: 1.0 * (1 - i / 4.5), dest: pn });
@@ -3156,9 +3258,11 @@ export class AudioEngine {
     const t = this.now;
     const pn = this._panner(x, y, z, 2.5, 1.2);
     pn.connect(this.sfx);
-    const f = 480 + Math.random() * 380;
+    this._noiseBurst(t+.028,{f:740,fEnd:340,q:1.1,a:.002,d:.074,gain:.36*heavy,dest:pn});
+    this._noiseBurst(t+.085,{f:2560,q:2.6,a:.001,d:.032,gain:.135*heavy,dest:pn});
+    const f = 405 + Math.random() * 196;
     [[1, 0.32, 0.22], [2.76, 0.18, 0.14], [5.4, 0.09, 0.08], [8.93, 0.05, 0.05]].forEach(([m, d, g]) => {
-      this._tone(t, { f: f * m, a: 0.001, d: d * (0.7 + heavy * 0.6), gain: g * heavy * 2, dest: pn });
+      this._tone(t, { f: f * m, a: 0.001, d: d * (0.7 + heavy * 0.6), gain: g * heavy * 1.52, dest: pn });
     });
     this._noiseBurst(t, { type: 'highpass', f: 2800, a: 0.0005, d: 0.012, gain: 0.9 * heavy, dest: pn });
   }
@@ -3171,8 +3275,9 @@ export class AudioEngine {
     const n = 3 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
       const tt = t + i * (0.09 + Math.random() * 0.06);
+      this._noiseBurst(tt+.015,{buf:this.pink,f:810+Math.random()*1900,a:.012,d:.14,gain:.34,q:.83,dest:pn});
       const f = 180 + Math.random() * 140;
-      this._tone(tt, { f, fEnd: f * 2.1, a: 0.004, d: 0.05, gain: 0.18, dest: pn });
+      this._tone(tt, { f, fEnd: f * 2.1, a: 0.004, d: 0.067, gain: 0.092, dest: pn });
     }
     this._noiseBurst(t, { buf: this.pink, type: 'lowpass', f: 700, a: 0.08, d: 0.4, hold: 0.2, gain: 0.25, dest: pn });
   }
