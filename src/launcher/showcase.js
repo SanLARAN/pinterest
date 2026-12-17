@@ -24,7 +24,7 @@ function clips(details) {
 // Only the featured release has an editorial layout. Its notes also appear in
 // the plain, in-game changelog, where there is no launcher video player.
 export function bioStory(i, record, date, esc) {
-  const [change, , take, generators, ...desktop] = record.items.map(esc);
+  const [change, , take, generators, wind, ...desktop] = record.items.map(esc);
   return `<article id="release-${i}" class="story bio" aria-label="BIO HAZARD">
     <div class="cover">
       <small>${t('lnMajor')} · ${esc(record.v)} <time>${date}</time></small>
@@ -46,6 +46,7 @@ export function bioStory(i, record, date, esc) {
       </div>`).join('')}
     </div>
     <div class="chapter"><h3>${t('lnGridTitle')}</h3><p>${generators}</p><p>${t('lnGridDetail')}</p></div>
+    <div class="chapter"><h3>${t('lnWind')}</h3><p>${wind}</p></div>
     <div class="chapter"><h3>Archon &amp; Logify</h3>${desktop.map(line=>'<p>'+line+'</p>').join('')}</div>
   </article>`;
 }

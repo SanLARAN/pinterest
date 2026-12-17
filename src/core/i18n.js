@@ -1,6 +1,7 @@
 // RU / EN strings. Russian is the default.
 const STR = {
   ru: {
+    lnWind: "Ветер в кронах",
     lnBackHome: "На главную",
     lnFindVersion: "Номер версии или название",
     lnNoVersion: "Такой версии нет в списке.",
@@ -1306,6 +1307,7 @@ const STR = {
     stDead: 'мёртв',
   },
   en: {
+    lnWind: "Wind in the canopy",
     lnBackHome: "Back to home",
     lnFindVersion: "Version or title",
     lnNoVersion: "No matching releases.",

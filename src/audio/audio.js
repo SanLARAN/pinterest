@@ -3,6 +3,7 @@
 // something inhales behind you, then the hit — voices come from a crude vocal-tract synth
 // (buzz/noise -> formant resonances), so screams and whispers sound like throats, not oscillators.
 // After a death the world goes muffled, your ears ring, and your heart slows to nothing.
+import { forestWind } from './wind.js';
 import { bootBuffer, shelterAt } from './foley.js';
 import { settings } from '../core/storage.js';
 import { getLang } from '../core/i18n.js';
@@ -1997,26 +1998,16 @@ export class AudioEngine {
     air.connect(this.amb);
     const wind=this._gain(1);
     wind.connect(air);
-    for(const side of [-1,1]) {
-      const leaf=this._noise(this.pink);
-      leaf.playbackRate.value=side<0 ? .813 : 1.16;
-      const hiss=this._filter('bandpass',side<0?2600:3430,.67);
-      const volume=this._gain(.074);
-      leaf.connect(hiss).connect(volume).connect(this._stereo(side*.82)).connect(wind);
-      for(const speed of [.078,.17]) {
-        const lfo=this._osc('sine',speed+side*.014);
-        lfo.connect(this._gain(.032)).connect(volume.gain);
-        lfo.start(t);
-      }
-      leaf.start(t,side<0?0:1.55);
-    }
+    const breeze=this._noise(forestWind(this.ctx));
+    breeze.connect(wind);
+    breeze.start(t);
     const shore=this._gain(0), pan=this._stereo(0);
-    const surge=this._noise(this.pink), wash=this._gain(.27);
-    const lap=this._osc('sine',.34);
-    lap.connect(this._gain(.18)).connect(wash.gain);
-    surge.connect(this._filter('bandpass',1280,.56)).connect(wash).connect(shore);
+    // A soft low wash under individual wavelets. No continuous bright surf.
+    const surge=this._noise(this.brown);
+    surge.playbackRate.value=.73;
+    surge.connect(this._filter('bandpass',264,1.3)).connect(this._gain(.044)).connect(shore);
     shore.connect(pan).connect(air);
-    surge.start(t); lap.start(t);
+    surge.start(t,.87);
     // Two short, filtered wall returns for nearby actions. No feedback loop.
     const walls=this._gain(0);
     this.sfx.connect(this._filter('lowpass',4300,.52)).connect(walls);
@@ -2026,7 +2017,23 @@ export class AudioEngine {
       walls.connect(delay).connect(this._stereo(side*.71)).connect(this.pauseGain);
     }
     this.forestMix={air,wind,shore,pan,walls,next:0,waterAt:0,fireAt:0,treesAt:t+1.5};
-    return wind;
+  }
+
+  // Wood under tension slips in short uneven pulses. A rafter rings faster
+  // and closer than a trunk, but both settle into a lower resonance.
+  _woodStrain(t, dest, level, indoor=false) {
+    const pitch=(indoor?245:112)*(.87+Math.random()*.32);
+    const length=(indoor?.38:1.04)*(.8+Math.random()*.52);
+    this._noiseBurst(t,{buf:this.brown,f:pitch*2.7,fEnd:pitch*1.6,q:4,
+      a:length*.32,d:length*.9,hold:length*.21,gain:.21*level,dest});
+    for (let i=0, at=0; at<length && i<18; i++) {
+      const u=at/length, tension=Math.sin(u*Math.PI);
+      const f=pitch*(1.09+.14*tension-.29*u+.04*Math.random());
+      const gain=level*(.18+.82*tension)*(.68+.32*Math.random());
+      this._tone(t+at,{f,fEnd:f*.91,gain:.012*gain,a:.006,d:.15,dest});
+      this._noiseBurst(t+at,{buf:this.brown,f:f*3.23,q:6,gain:.18*gain,a:.003,d:.09,dest});
+      at+=(.086-.049*tension)*(.65+.85*Math.random());
+    }
   }
 
   forestSound(world, danger=0, heat=0) {
@@ -2046,13 +2053,17 @@ export class AudioEngine {
       const a=Math.atan2(z-L.z,x-L.x)+(Math.random()-.5)*.49;
       const d=Math.min(L.r,Math.hypot(x-L.x,z-L.z));
       const pn=this._panner(L.x+d*Math.cos(a),L.y,L.z+d*Math.sin(a),4,.89);
-      pn.connect(this.amb);
-      this._noiseBurst(t,{buf:this.pink,f:860,fEnd:3560,a:.22,d:.97,gain:.41*lake*space,q:.65,dest:pn});
-      for(let j=0;j<4;j++) {
-        const f=310+Math.random()*800;
-        this._tone(t+.22+j*.073,{f,fEnd:f*1.72,a:.006,d:.061,gain:.015*lake*space,dest:pn});
+      pn.connect(n.air);
+      const near=lake*space;
+      this._noiseBurst(t,{buf:this.brown,f:290,fEnd:615,a:.48,d:1.08,gain:.134*near,q:1.4,dest:pn});
+      this._noiseBurst(t+.33,{buf:this.pink,f:870,fEnd:340,a:.12,d:.82,gain:.056*near,q:1.65,dest:pn});
+      const drops=1+Math.floor(Math.random()*4);
+      for(let j=0;j<drops;j++) {
+        const f=490+Math.random()*660, at=t+.32+Math.random()*.75;
+        this._tone(at,{f,fEnd:f*1.28,a:.002,d:.042+Math.random()*.049,gain:.012*near,dest:pn});
+        this._noiseBurst(at,{buf:this.pink,f:f*1.7,q:1.7,a:.001,d:.034,gain:.04*near,dest:pn});
       }
-      n.waterAt=t+.8+Math.random()*1.8;
+      n.waterAt=t+1.85+Math.random()*4.1;
     }
     if (heat>.015 && Math.hypot(x,z)<13 && t>=n.fireAt) {
       const fire=this._panner(0,world.terrain.height(0,0)+.46,0,2,.98);
@@ -2065,12 +2076,15 @@ export class AudioEngine {
     }
     if(t>=n.treesAt) {
       const a=Math.random()*Math.PI*2;
-      const tree=this._panner(x+8*Math.cos(a),y+4,z+8*Math.sin(a),5,1.1);
-      tree.connect(n.air);
-      for (let j=0;j<3;j++) {
-        this._noiseBurst(t+j*.31,{buf:this.pink,f:2370+j*736,q:.62,a:.31,d:1.35,gain:.22*space,dest:tree});
+      const indoor=shelter>.55, radius=indoor?1.8:8+Math.random()*5;
+      const tree=this._panner(x+radius*Math.cos(a),y+(indoor?1.4:4),z+radius*Math.sin(a),indoor?2:5,1.1);
+      tree.connect(this._filter('lowpass',1750,.3)).connect(indoor?this.amb:n.air);
+      if(!indoor) {
+        const pitch=510+Math.random()*350;
+        this._noiseBurst(t,{buf:this.brown,f:pitch,fEnd:pitch*.56,q:1.35,a:.82,d:2.4,gain:.075*space,dest:tree});
       }
-      n.treesAt=t+3+Math.random()*6.2;
+      if(indoor || Math.random()<.66) this._woodStrain(t+(indoor?0:.45),tree,space,indoor);
+      n.treesAt=t+6+Math.random()*9;
     }
   }
 
@@ -2078,25 +2092,7 @@ export class AudioEngine {
     if (!this.ready || this.ambOn) return;
     this.ambOn = true;
     const t = this.now;
-    const wind=this._outdoors(t);
-    // wind
-    const wn = this._noise(this.brown);
-    const wf = this._filter('bandpass', 380, 0.6);
-    const wg = this._gain(.162);
-    const lfo = this._osc('sine', 0.07); const lfoG = this._gain(170);
-    lfo.connect(lfoG).connect(wf.frequency);
-    const lfo2 = this._osc('sine', 0.113); const lfo2G = this._gain(.072);
-    lfo2.connect(lfo2G).connect(wg.gain);
-    wn.connect(wf).connect(wg).connect(wind);
-    wn.start(t); lfo.start(t); lfo2.start(t);
-    // high whistle through branches
-    const hn = this._noise(this.pink);
-    const hf = this._filter('bandpass', 1650, 14);
-    const hg = this._gain(0.05);
-    const hl = this._osc('sine', 0.05); const hlG = this._gain(400);
-    hl.connect(hlG).connect(hf.frequency);
-    hn.connect(hf).connect(hg).connect(wind);
-    hn.start(t); hl.start(t);
+    this._outdoors(t);
     // low drone
     const dg = this._gain(.022);
     const dl = this._filter('lowpass', 240, 0.7);
@@ -2127,7 +2123,7 @@ export class AudioEngine {
     const glass = this._gain(0);
     [2093, 2117.5].forEach((f) => { const o = this._osc('sine', f); o.connect(glass); o.start(t); });
     glass.connect(this.amb);
-    this.ambNodes = { wg, dg, tg, tlp, sub, glass };
+    this.ambNodes = { dg, tg, tlp, sub, glass };
     this.nextAmbEvent = t + 4;
   }
 
@@ -2180,18 +2176,13 @@ export class AudioEngine {
       this._env(g, t, 0.5, 0.18, 1.6, 0.8);
       o.start(t); v.start(t); o.stop(t + 3.2); v.stop(t + 3.2);
     } else if (kind === 'creak') {
-      const o = this._osc('sawtooth', 110); const bp = this._filter('bandpass', 700, 9); const g = this._gain();
-      o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(150, t + 1.4);
-      const tr = this._osc('square', 24); const tg = this._gain(30); tr.connect(tg).connect(o.frequency);
-      o.connect(bp).connect(g).connect(pn);
-      this._env(g, t, 0.3, 0.14, 0.6, 0.8);
-      o.start(t); tr.start(t); o.stop(t + 1.9); tr.stop(t + 1.9);
+      this._woodStrain(t,pn,2.4);
     } else if (kind === 'snap') {
       this.branchSnap(x, y, z, 0.35);
     } else if (kind === 'leaves') {
-      const n = this._noise(this.pink); const bp = this._filter('bandpass', 3200, 0.8); const g = this._gain();
-      n.connect(bp).connect(g).connect(pn);
-      this._env(g, t, 0.6, 0.2, 1.2, 0.4);
+      const n = this._noise(this.pink); const bp = this._filter('bandpass', 990, 1.25); const g = this._gain();
+      n.connect(bp).connect(this._filter('lowpass',1900,.3)).connect(g).connect(pn);
+      this._env(g, t, 0.6, 0.067, 1.2, 0.4);
       n.start(t, Math.random()); n.stop(t + 2.4);
     } else if (kind === 'knocks') {
       // somebody knocking on a tree. two, three times. nobody lives out here.
@@ -5094,12 +5085,12 @@ export class AudioEngine {
     const rain = keep(this._noise(this.pink));
     const hp = this._filter('highpass', 700, 0.7);
     const pk = this._filter('peaking', 3600, 0.8);
-    pk.gain.value = 6;
-    const rg = this._gain(0.03);
+    pk.gain.value = -3;
+    const rg = this._gain(0.022);
     const lfo = keep(this._osc('sine', 0.11));
     const lg = this._gain(0.008);
     lfo.connect(lg).connect(rg.gain);
-    rain.connect(hp).connect(pk).connect(rg).connect(this.gAmbBus);
+    rain.connect(hp).connect(pk).connect(this._filter('lowpass',2600,.3)).connect(rg).connect(this.gAmbBus);
     // drips and ticks on the roof: a pre-rendered loop
     const len = Math.floor(ctx.sampleRate * 6);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -5136,7 +5127,7 @@ export class AudioEngine {
     const wlfo2 = keep(this._osc('sine', 0.045));
     const wl2 = this._gain(0.02);
     wlfo2.connect(wl2).connect(wg.gain);
-    wind.connect(wbp).connect(wg).connect(this.gAmbBus);
+    wind.connect(wbp).connect(this._filter('lowpass',900,.3)).connect(wg).connect(this.gAmbBus);
     // the bulb: mains hum and a filament buzz
     const h1 = keep(this._osc('sine', 100));
     const h1g = this._gain(0.006);
